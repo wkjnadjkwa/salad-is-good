@@ -5,80 +5,172 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Eaglercraft</title>
 <style>
-html,body{height:100%;margin:0;background:#000;overflow:hidden;font:600 17px system-ui,sans-serif;color:#f4f5f8}
+html,body{height:100%;margin:0;background:#101217;overflow:hidden;font:600 17px system-ui,sans-serif;color:#f4f5f8}
 #game{position:fixed;inset:0;width:100%;height:100%;border:0}
-#wait{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#101217}
-#web{position:fixed;display:none;overflow:hidden;background:#fff}
-#web iframe{border:0;position:absolute;left:0;top:0;transform-origin:0 0}
+#wait{position:fixed;inset:0;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;text-align:center}
+#bar{width:min(300px,70vw);height:8px;border-radius:4px;background:#2b303b;overflow:hidden;visibility:hidden}
+#bar i{display:block;height:100%;width:0;background:#5fd07a}
 </style>
 </head>
 <body>
-<div id="wait" role="status">Loading</div>
-<div id="web"></div>
+<div id="wait"><div id="say" role="status">Loading</div><div id="bar"><i></i></div></div>
+<script src="boost.js"></script>
 <script>
-// 1. Puts the Block Phone mod where Eaglercraft 26.2 keeps its mods. Runs on every visit, so the phone is always there and always the newest one.
-// 2. Opens the game (game.html).
-// 3. Lays Google or a video over the phone's screen when the phone asks for it.
+// 1. Puts the phone mod and the speed mod where Eaglercraft 26.2 keeps its mods. Runs on every visit, so they are always there and always the newest.
+// 2. Turns down the settings that cost the most (once; the speed mod can put them back).
+// 3. Unpacks the game one time and keeps the result in the browser. Every later start skips that work.
+// 4. Opens the game. If anything in step 3 is not allowed, the normal game.html opens instead.
+const MODS = ["blockphone", "potatoboost"], CACHE = "potato-boost-1", BUILD = 1;
 const DB = "_net_lax1dude_eaglercraft_v1_8_internal_PlatformFilesystem_1_8_8_worlds", STORE = "filesystem";
 const done = q => new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+const say = (t, k) => { document.getElementById("say").textContent = t; const b = document.getElementById("bar"); b.style.visibility = k === undefined ? "hidden" : "visible"; if (k !== undefined) b.firstChild.style.width = k * 100 + "%"; };
+
+// ---- settings ----
+const LIGHT = { graphicsPreset: '"custom"', ao: "false", biomeBlendRadius: "0", chunkSectionFadeInTime: "0.0", cutoutLeaves: "false", entityDistanceScaling: "0.5", entityShadows: "false", improvedTransparency: "false", eaglerOptimizedShader: "false",
+  maxAnisotropyBit: "0", textureFiltering: "0", maxFps: "60", mipmapLevels: "0", particles: "2", renderClouds: '"false"', renderDistance: "3", simulationDistance: "4", vignette: "false", weatherRadius: "3", menuBackgroundBlurriness: "0", glintSpeed: "0.0", tutorialStep: "none" };
+const unpack = b => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+const pack = async t => new Uint8Array(await new Response(new Blob([t]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+const KEY = "_eaglercraftX.g";
+function merge(text, set) {
+  const left = { ...set }, out = text.split("\n").filter(Boolean).map(l => { const k = l.slice(0, l.indexOf(":")); if (k in left) { l = k + ":" + left[k]; delete left[k]; } return l; });
+  for (const k in left) out.push(k + ":" + left[k]);
+  return out.join("\n") + "\n";
+}
+async function settings(files) {
+  const mode = Boost.get("mode", "max"), had = Boost.get("before", null);
+  if ((mode === "off") === (had === null)) return null; // already the way it should be
+  const row = await done(files.get(["options.txt"])); let text = row ? new TextDecoder().decode(row.data) : "";
+  if (mode === "off") return merge(text, JSON.parse(had));
+  const old = {}; for (const l of text.split("\n")) { const k = l.slice(0, l.indexOf(":")); if (k in LIGHT) old[k] = l.slice(k.length + 1); }
+  const save = text ? old : { graphicsPreset: '"fast"', renderDistance: "4", maxFps: "120", mipmapLevels: "2", renderClouds: '"fast"', vignette: "true", weatherRadius: "5", menuBackgroundBlurriness: "2", chunkSectionFadeInTime: "0.75", glintSpeed: "0.5", maxAnisotropyBit: "1" };
+  const now = { ...LIGHT }; if (Number(old.renderDistance) < 3) now.renderDistance = old.renderDistance;
+  return { text: merge(text || "version:4903\n", now), keep: JSON.stringify(save) };
+}
+
+// ---- mods ----
 async function install() {
-  const res = await fetch("mods/blockphone.zip", { cache: "no-cache" });
-  if (!res.ok) throw new Error("the mod file is missing (" + res.status + ")");
-  const zip = await res.arrayBuffer();
+  const zips = await Promise.all(MODS.map(async id => { const r = await fetch("mods/" + id + ".zip", { cache: "no-cache" }); if (!r.ok) throw new Error(id + " is missing (" + r.status + ")"); return r.arrayBuffer(); }));
   const open = indexedDB.open(DB, 1);
   open.onupgradeneeded = () => { if (!open.result.objectStoreNames.contains(STORE)) open.result.createObjectStore(STORE, { keyPath: ["path"] }); };
   const db = await done(open);
+  const read = db.transaction(STORE).objectStore(STORE);
+  const opt = await settings(read).catch(e => console.error("The settings were left alone", e));
   const tx = db.transaction(STORE, "readwrite"), files = tx.objectStore(STORE);
   const saved = new Promise((ok, no) => { tx.oncomplete = ok; tx.onerror = tx.onabort = () => no(tx.error); });
   const old = await done(files.get(["zeus/mods.json"]));
   let list = { format: 1, mods: [] };
   if (old) try { const j = JSON.parse(new TextDecoder().decode(old.data)); if (Array.isArray(j.mods)) list = j; } catch (e) {}
-  if (!list.mods.some(m => m.id === "blockphone")) list.mods.push({ enabled: true, id: "blockphone" }); // other mods, and the phone if you turned it off, stay as they are
   const put = (path, data) => files.put({ path, data });
   for (const dir of ["zeus", "zeus/mods"]) if (!await done(files.get([dir + "/.eaglerfsdir"]))) put(dir + "/.eaglerfsdir", new ArrayBuffer(0));
-  put("zeus/mods/blockphone.zip", zip);
+  MODS.forEach((id, i) => { if (!list.mods.some(m => m.id === id)) list.mods.push({ enabled: true, id }); put("zeus/mods/" + id + ".zip", zips[i]); }); // other mods, and ones you turned off, stay as they are
+  const off = Boost.get("mods", "on") === "off", were = Boost.get("modsWere", null); // the switch on the title screen
+  if (off) { const on = list.mods.filter(m => m.enabled).map(m => m.id); if (on.length || were === null) Boost.set("modsWere", JSON.stringify([...new Set([...JSON.parse(were || "[]"), ...on])])); list.mods.forEach(m => { m.enabled = false; }); }
+  else if (were !== null) { const on = JSON.parse(were); list.mods.forEach(m => { if (on.includes(m.id)) m.enabled = true; }); localStorage.removeItem("potato.modsWere"); }
   put("zeus/mods.json", new TextEncoder().encode(JSON.stringify(list, null, 2)).buffer);
+  if (opt) put("options.txt", new TextEncoder().encode(opt.text || opt).buffer);
   await saved; db.close();
+  if (opt) {
+    const z = await pack(opt.text || opt); let s = ""; for (const b of z) s += String.fromCharCode(b); localStorage.setItem(KEY, btoa(s)); // the game keeps a second copy here
+    if (opt.keep) Boost.set("before", opt.keep); else localStorage.removeItem("potato.before");
+  }
 }
 
-const web = document.getElementById("web"); let game, shown = "";
-function pageFor(kind, value) {
-  if (kind === "short" && /^[\w-]{11}$/.test(value)) return "https://www.youtube-nocookie.com/embed/" + value + "?autoplay=1&loop=1&playlist=" + value + "&playsinline=1&rel=0";
-  if (kind === "google") {
-    const yt = value.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([\w-]{11})/);
-    if (yt) return "https://www.youtube-nocookie.com/embed/" + yt[1] + "?autoplay=1&playsinline=1";
-    return value ? "https://www.google.com/search?igu=1&q=" + encodeURIComponent(value) : "https://www.google.com/webhp?igu=1"; // Google's own version for showing inside another page: signed out
+// ---- unpack once ----
+const NAMES = { "eag-inline-wasm-br": "classes.wasm", "eag-inline-mesh-wasm-br": "mesh-worker.wasm", "eag-inline-server-wasm-br": "server-worker.wasm", "eag-inline-terrain-wasm-br": "terrain.wasm", "eag-inline-assets-br": "assets.epk", "eag-inline-sounds": "sounds.epk" };
+const TAG = '<script type="application/octet-stream" id="', END = "</" + "script>";
+const bytes = s => { const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 255; return u; };
+const from64 = s => { if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s); const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+const which = async () => { const r = await fetch("game.html", { method: "HEAD", cache: "no-cache" }); if (!r.ok) throw new Error("no game.html"); const e = (r.headers.get("etag") || "").match(/-([0-9a-f]+)"?$/i); return BUILD + ":" + (e ? e[1] : r.headers.get("last-modified") || r.headers.get("content-length") || "?"); };
+// Most browsers cannot open this kind of packing by themselves, so this borrows the unpacker that is inside the game.
+function unpacker(page, code) {
+  const lit = page.match(/new Blob\(\[("\\"use strict\\";\\nfunction createBrotli\(\)(?:[^"\\]|\\.)*")/); if (!lit) throw new Error("this game version is different: unpacker");
+  const js = JSON.parse(lit[1]), from = js.indexOf("function createBrotli"), to = js.indexOf("function brotliDecodeInto"); if (to < 0) throw new Error("this game version is different: unpacker end");
+  const b = new Function(js.slice(from, to) + "\nreturn createBrotli()")(); b.initSync({ module: new WebAssembly.Module(code) });
+  return () => { const st = new b.DecompressStream(); let over = false; return new TransformStream({ transform(c, t) {
+    let at = 0; while (!over) {
+      const r = st.decompress(c.subarray(at), 1 << 20), k = r.code, out = r.buf; at += r.input_offset; r.free(); if (out.length) t.enqueue(out);
+      if (k === b.ResultCode.ResultSuccess) { over = true; st.free(); } else if (k === b.ResultCode.NeedsMoreInput) { if (at >= c.length) break; } else if (k !== b.ResultCode.NeedsMoreOutput) throw new Error("could not unpack");
+    } } }); };
+}
+function blocks(epk) { // the block pictures, for video calls
+  const pre = bytes("assets/minecraft/textures/block/"), out = {}, text = new TextDecoder("latin1");
+  for (let i = 0; i < epk.length - 64; i++) {
+    if (epk[i] !== 97 || epk[i + 1] !== 115 || epk[i + 17] !== 116) continue;
+    let k = 0; while (k < pre.length && epk[i + k] === pre[k]) k++; if (k < pre.length) continue;
+    const m = text.decode(epk.subarray(i + k, i + k + 70)).match(/^(\w+)\.png/); if (!m) continue;
+    let a = i + k + m[0].length; const top = a + 24; while (a < top && !(epk[a] === 137 && epk[a + 1] === 80 && epk[a + 2] === 78)) a++; if (a >= top) continue;
+    let b = a + 8; for (;;) { const n = epk[b] << 24 | epk[b + 1] << 16 | epk[b + 2] << 8 | epk[b + 3], end = epk[b + 4] === 73 && epk[b + 5] === 69; b += 12 + n; if (end || b > epk.length || n < 0) break; }
+    if (b - a > 20000 || b > epk.length) continue;
+    let s = ""; for (let j = a; j < b; j++) s += String.fromCharCode(epk[j]); out[m[1]] = btoa(s); i = b - 1;
   }
-  return null;
+  return out;
 }
-// What the phone can ask for. Nothing here leaves this page except opening the addresses above.
-function phone(url) {
-  const u = new URL(url), q = u.searchParams;
-  if (u.pathname === "/hello") return "phone";
-  if (u.pathname === "/show") {
-    const src = pageFor(q.get("kind"), q.get("value") || "");
-    if (!src) return "no";
-    const n = k => Number(q.get(k)) || 0, W = innerWidth, H = innerHeight, w = n("w") * W, h = n("h") * H;
-    Object.assign(web.style, { display: "block", left: n("x") * W + "px", top: n("y") * H + "px", width: w + "px", height: h + "px" });
-    if (shown !== src) { shown = src; const f = document.createElement("iframe"); f.allow = "autoplay; encrypted-media; picture-in-picture"; f.title = "Phone screen"; f.src = src; web.replaceChildren(f); }
-    const wide = q.get("kind") === "google" ? 390 : w, f = web.firstChild; // pages get the width of a real phone, then shrink to fit
-    Object.assign(f.style, { width: wide + "px", height: h * wide / w + "px", transform: "scale(" + w / wide + ")" });
-    return "ok";
+async function build(ver) {
+  const room = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : {}; if (room.quota && room.quota - room.usage < 4e8) throw new Error("not enough room");
+  await caches.delete(CACHE); const cache = await caches.open(CACHE), at = p => new URL(p, Boost.base).pathname;
+  const res = await fetch("game.html"), total = 77e6, rd = res.body.getReader(), dec = new TextDecoder("x-user-defined"); // one character for each byte
+  let got = 0, buf = "", html = [], cur = null, eof = false; const packed = [];
+  const counted = (body, want, id) => { let n = 0; return body.pipeThrough(new TransformStream({ transform(c, t) { n += c.length; t.enqueue(c); }, flush() { if (n !== want) throw new Error(id + " came out the wrong size"); } })); };
+  const store = (name, body, size) => cache.put(at("boost/" + name), new Response(body, { headers: { "content-type": name.endsWith("wasm") ? "application/wasm" : "application/octet-stream", "content-length": String(size) } }));
+  while (!eof || buf) {
+    if (!eof) { const r = await rd.read(); if (r.done) eof = true; else { got += r.value.length; buf += dec.decode(r.value, { stream: true }); say("Setting up faster starts (only this once)", Math.min(.7, got / total * .7)); } }
+    for (;;) {
+      if (!cur) {
+        const i = buf.indexOf(TAG); if (i < 0) { const keep = eof ? 0 : Math.min(buf.length, TAG.length); html.push(bytes(buf.slice(0, buf.length - keep))); buf = buf.slice(buf.length - keep); break; }
+        const j = buf.indexOf(">", i); if (j < 0) { if (eof) throw new Error("cut short"); break; }
+        const tag = buf.slice(i, j + 1), id = tag.slice(TAG.length, tag.indexOf('"', TAG.length)), num = k => Number((tag.match(new RegExp(k + '="(\\d+)"')) || [])[1]) || 0;
+        if (!NAMES[id]) { html.push(bytes(buf.slice(0, j + 1))); buf = buf.slice(j + 1); continue; }
+        html.push(bytes(buf.slice(0, i))); buf = buf.slice(j + 1);
+        const raw = num("data-raw-size"), size = num("data-size"), pipe = new TransformStream(), name = NAMES[id];
+        if (raw) packed.push({ id, name, raw }); // kept as it is for now, and unpacked once the whole page is here
+        const p = store(raw ? "packed-" + name : name, counted(pipe.readable, size, id), size);
+        p.catch(() => {}); cur = { w: pipe.writable.getWriter(), left: "", p }; cur.w.closed.catch(() => {});
+      }
+      const i = buf.indexOf(END), stop = i >= 0; if (!stop && eof) throw new Error("cut short");
+      const keep = stop ? 0 : END.length; let s = cur.left + buf.slice(0, stop ? i : Math.max(0, buf.length - keep)).replace(/\s+/g, ""); buf = stop ? buf.slice(i + END.length) : buf.slice(Math.max(0, buf.length - keep));
+      const cut = stop ? s.length : s.length - s.length % 4; cur.left = s.slice(cut); s = s.slice(0, cut);
+      if (s) await Promise.race([cur.w.write(from64(s)), cur.p.then(() => { throw new Error("stopped early"); })]);
+      if (!stop) break;
+      await cur.w.close(); await cur.p; cur = null;
+    }
+    if (eof && !cur && !buf) break;
   }
-  if (u.pathname === "/hide") { web.style.display = "none"; web.replaceChildren(); shown = ""; game.contentWindow.focus(); return "ok"; }
-  return "no";
+  let page = await new Blob(html).text(); html = null;
+  const code = page.match(/id="eag-inline-decoder"[^>]*>([^<]*)</); if (!code) throw new Error("this game version is different: decoder");
+  const open = unpacker(page, from64(code[1].replace(/\s+/g, ""))); let k = 0;
+  for (const f of packed) { say("Setting up faster starts (only this once)", .7 + .28 * k++ / packed.length); const r = await cache.match(at("boost/packed-" + f.name)); await store(f.name, counted(r.body.pipeThrough(open()), f.raw, f.id), f.raw); await cache.delete(at("boost/packed-" + f.name)); }
+  const epk = await cache.match(at("boost/assets.epk")); if (!epk) throw new Error("no assets in game.html");
+  await cache.put(at("boost/blocks.json"), new Response(JSON.stringify(blocks(new Uint8Array(await epk.arrayBuffer())))));
+  // The game page without the packed files, and with three lines added.
+  const swap = (a, b) => { const i = page.indexOf(a); if (i < 0) throw new Error("this game version is different: " + a.slice(0, 40)); page = page.slice(0, i) + b + page.slice(i + a.length); };
+  const src = Boost.base + "boost.js";
+  swap("<head>", `<head><script>if(!sessionStorage.getItem("potato.go"))location.replace("./"+location.search+location.hash);sessionStorage.removeItem("potato.go")${END}<script src="${src}">${END}<script>Boost.pixels(window);addEventListener("DOMContentLoaded",()=>Boost.talk(window))${END}`);
+  swap('<meta charset="UTF-8" />', `<script>Boost.files()${END}<meta charset="UTF-8" />`);
+  const A = String.raw`if (assetBuffer) return assetBuffer;`;
+  swap(A, A + ` try { var x = new OriginalXHR(); x.open('GET', '${Boost.base}boost/assets.epk', false); x.responseType = 'arraybuffer'; x.send(); if (x.status === 200) return assetBuffer = x.response; } catch (e) {}`);
+  await cache.put(at("play.html"), new Response(page, { headers: { "content-type": "text/html; charset=utf-8" } }));
+  Boost.set("built", ver);
 }
-function start() {
-  game = document.createElement("iframe"); game.id = "game"; game.title = "Eaglercraft"; game.src = "game.html" + location.search + location.hash;
-  game.allow = "autoplay; fullscreen; gamepad; microphone; clipboard-read; clipboard-write; cross-origin-isolated"; game.allowFullscreen = true;
-  game.addEventListener("load", () => {
-    const w = game.contentWindow, real = w.fetch.bind(w);
-    w.fetch = (input, init) => { const url = String(input && input.url || input); return url.startsWith("https://blockphone.invalid/") ? Promise.resolve(new w.Response(phone(url), { headers: { "content-type": "text/plain" } })) : real(input, init); };
-    document.getElementById("wait").remove(); w.focus();
-  });
-  document.body.insertBefore(game, web);
+async function fast() {
+  if (/[?&]slow\b/.test(location.search)) throw new Error("asked for the normal start");
+  if (!navigator.serviceWorker || !window.caches) throw new Error("not allowed here");
+  const old = Boost.get("built", "");
+  const ver = await Promise.race([which().catch(() => old), new Promise(ok => setTimeout(ok, old ? 2500 : 20000, old))]);
+  await navigator.serviceWorker.register("sw.js"); await navigator.serviceWorker.ready;
+  const cache = await caches.open(CACHE);
+  if (!old || ver !== old || !await cache.match(new URL("play.html", Boost.base).pathname)) await build(ver);
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  sessionStorage.setItem("potato.go", "1");
+  location.replace("play.html" + location.search + location.hash);
 }
-install().catch(e => console.error("The phone was not installed", e)).then(start);
+function plain(why) { // the normal game in a frame, with everything except the fast start
+  console.warn("Normal start:", why); if (window.caches) caches.delete(CACHE).catch(() => {});
+  const f = document.createElement("iframe"); f.id = "game"; f.title = "Eaglercraft"; f.src = "game.html" + location.search + location.hash;
+  f.allow = "autoplay; fullscreen; gamepad; microphone; clipboard-read; clipboard-write; cross-origin-isolated"; f.allowFullscreen = true; say("Loading");
+  f.addEventListener("load", () => { Boost.talk(f.contentWindow); document.getElementById("wait").remove(); f.contentWindow.focus(); });
+  document.body.append(f); const t = setInterval(() => { const w = f.contentWindow; if (w && w.location.href !== "about:blank") { clearInterval(t); Boost.pixels(w); } }, 4);
+}
+install().catch(e => console.error("The mods were not installed", e)).then(fast).catch(plain);
 </script>
 </body>
 </html>
