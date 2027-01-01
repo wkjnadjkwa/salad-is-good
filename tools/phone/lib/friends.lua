@@ -38,6 +38,8 @@ function F.welcome(id) if offers[id] then accept(id) end end
 --- Sends a picture. m is its line in the chat, which shows how that goes.
 function F.photo(id, m, d) m.st = "wait"; waiting[#waiting + 1] = { id = id, m = m, d = d, at = OS.t }; F.reach(id) end
 function F.voice(on) if on and F.mic ~= "on" then F.mic = "wait" elseif not on then F.mic = "off" end; ask("mic?on=" .. (on and 1 or 0), function(b) if on then F.mic = b end end) end
+--- The button on the call when there is no microphone.
+function F.fixMic() F.mic = "wait"; ask("micfix", function(b) F.mic = b end) end
 function F.mute(v) ask("mute?v=" .. (v and 1 or 0)) end
 function F.loud(v) ask("loud?v=" .. (v and 1 or 0)) end
 -- ---- them, as they really are: skin, armour, how they move and where they stand ----

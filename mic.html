@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Microphone</title>
+<style>
+html,body{height:100%;margin:0;background:#101217;font:600 17px system-ui,sans-serif;color:#f4f5f8}
+body{display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;text-align:center;padding:0 20px;box-sizing:border-box}
+button{padding:12px 20px;border:0;border-radius:8px;background:#3e8e4f;color:#fff;font:inherit;cursor:pointer}
+button:disabled{background:#3a3f4a}
+small{font-weight:400;color:#b6bac4;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<button id="go" disabled>Turn on the microphone</button>
+<div id="say" role="status"></div>
+<small id="who"></small>
+<script>
+// For calls when the page the game runs in may not use the microphone. This window may ask for it, and hands the sound to the game that opened it.
+// It always waits for a click and shows who gets the sound, because any site could open this page.
+"use strict";
+const el = id => document.getElementById(id); let to = null, pc = null, stream = null;
+const stop = () => { if (stream) stream.getTracks().forEach(t => t.stop()); if (pc) pc.close(); stream = pc = null; };
+addEventListener("message", async e => {
+  if (!window.opener || e.source !== window.opener || !e.data) return;
+  if (e.data.mic === "hello" && !to) { to = e.origin; el("who").textContent = "Your voice goes to the game on " + to; el("go").disabled = false; }
+  if (e.origin !== to) return;
+  if (e.data.mic === "answer" && pc) await pc.setRemoteDescription({ type: "answer", sdp: String(e.data.sdp) }).catch(err => { el("say").textContent = "That did not work. Close this window and try again."; console.error(err); });
+  if (e.data.mic === "stop") { stop(); window.close(); }
+});
+el("go").onclick = async () => {
+  el("go").disabled = true; el("say").textContent = "";
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    pc = new RTCPeerConnection(); pc.addTrack(stream.getAudioTracks()[0], stream);
+    pc.onconnectionstatechange = () => { if (pc && pc.connectionState === "connected") el("say").textContent = "Microphone on. Keep this window open and go back to the game."; };
+    const all = new Promise(ok => { setTimeout(ok, 2000); pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === "complete") ok(); }; });
+    await pc.setLocalDescription(await pc.createOffer()); await all;
+    window.opener.postMessage({ mic: "offer", sdp: pc.localDescription.sdp }, to);
+  } catch (e) {
+    stop(); el("go").disabled = false;
+    el("say").textContent = e.name === "NotFoundError" ? "No microphone found on this computer." : e.name === "NotAllowedError" ? "The browser or this computer does not allow the microphone." : "The microphone did not start.";
+  }
+};
+if (window.opener) window.opener.postMessage({ mic: "ready" }, "*"); else el("say").textContent = "This window only works when the game opens it.";
+addEventListener("pagehide", stop);
+</script>
+</body>
+</html>

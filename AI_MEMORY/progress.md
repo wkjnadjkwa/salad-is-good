@@ -1,10 +1,10 @@
-﻿# Progress
+# Progress
 
 The repository is public: keep personal details out of these notes. Work also happens on GitHub from other sessions, so fetch `main` first.
 
-## 2027-01-01: everything below is on the PC only, not committed or pushed yet
+## 2027-01-01: everything below is live
 
-GitHub `main` was at `09bbcd4c`. Mods live in `tools/<folder>/`, and `node tools/pack-mods.js` makes `mods/<id>.zip`:
+Mods live in `tools/<folder>/`, and `node tools/pack-mods.js` makes `mods/<id>.zip`:
 
 | Folder | Id | Name |
 |---|---|---|
@@ -47,11 +47,19 @@ GitHub `main` was at `09bbcd4c`. Mods live in `tools/<folder>/`, and `node tools
   (4 chunks) on the title screen. Otherwise distance it took away never came back.
 - Lua mods need `"permissions"` in `metadata.json` (`gl`, `network`, `commands`), or those calls silently do nothing.
 
+### Old button copies and the microphone (live)
+- A button on another site can hold an old copy of `index.html` with an old list of mods. The last lines of `boost.js` swap such a copy for
+  today's page, so nobody has to change the button. Checked with two old versions in a real `about:blank` pop-up.
+- Real Chrome does ask for the microphone in `about:blank`. When it is blocked there, the red button on the call opens `mic.html`, a small
+  window on the GitHub address that passes the sound on. It always waits for a click and shows who gets the sound.
+- With a blocked microphone you still hear the other person.
+- Known: with the phone open, the tops of the hearts are not drawn. Cause not found yet.
+
 ### Checked in the real game
 Two players calling (ring, voice, mute, hang up, walking, pictures in chat, real skins, armour, surroundings), villager call, night,
 1366x768, spawning and dying with the phone, Mods Off and On again, an older saved world, the Play-button setup (page copied from another
-site), all five building packs without errors, buildings and mountains in the world, view distance down and up.
+site), the live GitHub page (new world, phone, all mods on), all five building packs without errors, buildings and mountains in the world, view distance down and up.
 
 ### Not checked
-A real `about:blank` pop-up (the test browser blocks them), a real Chromebook, the live GitHub page, a real microphone question, two players
+A real `about:blank` pop-up (the test browser blocks them), a real Chromebook, a real microphone question, two players
 on one real server (the two test games passed their messages through a local test server).

@@ -213,7 +213,21 @@ const Boost = {
       return f;
     };
     const found = pc => new Promise(ok => { const t = setTimeout(ok, 2500); pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); ok(); } }); });
-    const micOff = () => { if (mic) { if (mic.stream) mic.stream.getTracks().forEach(t => t.stop()); mic = null; give(); } };
+    const micOff = () => { if (mic) { if (mic.stream) mic.stream.getTracks().forEach(t => t.stop()); if (mic.pc) mic.pc.close(); if (mic.win) try { mic.win.postMessage({ mic: "stop" }, new URL(this.base).origin); } catch (e) {} mic = null; give(); } };
+    const hear = (me, s) => { me.stream = s; me.state = "on"; track().enabled = !muted; give(); };
+    const listen = () => { const me = mic = { state: "wait" }, dev = win.navigator.mediaDevices; if (!dev || !dev.getUserMedia) me.state = "blocked";
+      else dev.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(s => { if (mic !== me) return s.getTracks().forEach(t => t.stop()); hear(me, s); }).catch(e => { console.warn("No microphone:", e.name, e.message); if (mic === me) me.state = e.name === "NotAllowedError" || e.name === "SecurityError" ? "blocked" : "no"; }); };
+    /** The page the game runs in may not use the microphone. mic.html, a small window on the mods' own address, may ask for it and passes the sound on. */
+    const helper = () => {
+      if (mic && mic.win && !mic.win.closed) { mic.win.focus(); return true; }
+      const w = win.open(this.base + "mic.html", "phonemic", "popup,width=440,height=300"); if (!w) return false; micOff(); const me = mic = { state: "wait", win: w }, home = new URL(this.base).origin;
+      const got = async e => { if (e.source !== w || e.origin !== home || mic !== me || !e.data) return;
+        if (e.data.mic === "ready") w.postMessage({ mic: "hello" }, home);
+        if (e.data.mic === "offer") { if (me.pc) me.pc.close(); const pc = me.pc = new win.RTCPeerConnection(); pc.ontrack = t => { if (mic === me) hear(me, new win.MediaStream([t.track])); };
+          await pc.setRemoteDescription({ type: "offer", sdp: String(e.data.sdp) }); const at = found(pc); await pc.setLocalDescription(await pc.createAnswer()); await at; w.postMessage({ mic: "answer", sdp: pc.localDescription.sdp }, home); } };
+      win.addEventListener("message", got);
+      const look = win.setInterval(() => { if (mic === me && !w.closed) return; win.clearInterval(look); win.removeEventListener("message", got); if (me.pc) me.pc.close(); if (mic === me) { mic = { state: "blocked" }; give(); } }, 500);
+      return true; };
     const stop = () => { micOff(); for (const id of [...all.keys()]) end(id); };
     win.addEventListener("pagehide", stop); win.setInterval(() => { if ((mic || all.size) && Date.now() - seen > 90000) stop(); }, 5000); // the world was left
     return {
@@ -236,10 +250,10 @@ const Boost = {
             const b = new Uint8Array(await (await new Promise(ok => c.toBlob(ok, "image/jpeg", .75))).arrayBuffer()), m = new Uint8Array(b.length + 1); m[0] = 1; m.set(b, 1);
             for (const n of (q.get("ids") || "").split(",")) { const o = all.get(n); if (o && o.state === "on" && o.ch.bufferedAmount < 60000) o.ch.send(m.buffer); } return "ok"; }
           case "there": { if (!f || !f.place) return "no"; const img = await win.createImageBitmap(new win.Blob([f.place], { type: "image/jpeg" })), c = doc.createElement("canvas"); c.width = 80; c.height = 160; c.getContext("2d").drawImage(img, 0, 0, 80, 160); return await png(c); }
-          case "mic": if (q.get("on") === "0") { micOff(); return "off"; }
-            if (!mic) { const me = mic = { state: "wait" }, dev = win.navigator.mediaDevices; if (!dev || !dev.getUserMedia) me.state = "no";
-              else dev.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(s => { if (mic !== me) return s.getTracks().forEach(t => t.stop()); me.stream = s; me.state = "on"; track().enabled = !muted; give(); }).catch(() => { if (mic === me) me.state = "no"; }); }
-            return mic.state;
+          case "mic": if (q.get("on") === "0") { micOff(); return "off"; } if (!mic) listen(); return mic.state;
+          case "micfix": { // someone pressed the button on the phone: try again, and if this page may not use the microphone, use the small window
+            if (mic && mic.state === "on") return "on"; const may = await win.navigator.permissions.query({ name: "microphone" }).then(p => p.state, () => "prompt");
+            if (may === "denied" || mic && mic.state === "blocked") return helper() ? "wait" : "blocked"; micOff(); listen(); return mic.state; }
           case "mute": muted = q.get("v") === "1"; if (track()) track().enabled = !muted; return "ok";
           case "loud": loud = q.get("v") === "1"; for (const v of all.values()) if (v.sound) v.sound.volume = loud ? 1 : .75; return "ok";
         }
@@ -258,3 +272,9 @@ const Boost = {
     };
   }
 };
+
+// A button on another site can hold an old copy of index.html, with an old list of mods. This file always comes from here, so it puts today's page in the old one's place.
+{ const me = document.currentScript, go = me.onload;
+  if (go && !window.__fresh && document.getElementById("say") && new URL(Boost.base).origin !== location.origin) { me.onload = null; // the old page waits for this, so it stops here
+    fetch(Boost.base + "index.html", { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error("no page (" + r.status + ")"); return r.text(); })
+      .then(t => { if (!t.includes("boost.js")) throw new Error("not the page"); window.__fresh = true; document.open(); document.write(t); document.close(); }).catch(e => { console.error("Using the copied page", e); go.call(me); }); } }

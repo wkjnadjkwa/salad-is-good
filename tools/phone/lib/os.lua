@@ -452,7 +452,9 @@ local function drawCall(dt)
     if g >= 1 then D.round(x - 1, y - 1, w + 2, h + 2, 3, 0xB3FFFFFF); window() end
   end
   if c.state == "on" and c.line ~= "" and OS.t - (c.said or 0) < 3.4 then local l = D.wrap(c.line, 8, 122); local h = #l * 11 + 9; D.round(12, 204 - h, 136, h, 9, 0x99000000); for i, s in ipairs(l) do D.center(s, 80, 198.5 - h + i * 11, 8, WHITE) end end
-  if c.state == "on" and real(c.id) then local s = OS.F.mic == "no" and "No microphone" or OS.F.mic == "wait" and "Allow the microphone" or not OS.F.on[c.id] and (t > 20 and "No sound" or "Connecting") or nil; if s then D.round(30, 84, 100, 17, 8.5, 0xB3000000); D.center(s, 80, 89, 7.5, WHITE) elseif (OS.F.level[c.id] or 0) > .02 then for i = -2, 2 do local k = 1.2 + min(1, OS.F.level[c.id] * 6) * (2.2 + 1.8 * sin(OS.t * 17 + i * 1.9)); D.round(88 + i * 4, 53 - k, 2, k * 2, 1, 0xFF34C759) end end end
+  if c.state == "on" and real(c.id) then local m = OS.F.mic; local s = m == "wait" and "Allow the microphone" or not OS.F.on[c.id] and (t > 20 and "No connection" or "Connecting") or nil
+    if m == "no" or m == "blocked" then D.push(); if OS.held(22, 104, 116, 20) then D.scaleAt(.95, 80, 114) end; D.round(22, 104, 116, 20, 10, 0xFFE5383B); D.center(m == "no" and "No microphone. Try again" or "Turn on the microphone", 80, 110.5, 7.5, WHITE); D.pop(); OS.zone(22, 104, 116, 20, OS.F.fixMic) end
+    if s then D.round(30, 84, 100, 17, 8.5, 0xB3000000); D.center(s, 80, 89, 7.5, WHITE) elseif (OS.F.level[c.id] or 0) > .02 then for i = -2, 2 do local k = 1.2 + min(1, OS.F.level[c.id] * 6) * (2.2 + 1.8 * sin(OS.t * 17 + i * 1.9)); D.round(88 + i * 4, 53 - k, 2, k * 2, 1, 0xFF34C759) end end end
   local nx = c.state == "on" and not c.voice and 62 or 80
   mid(D.fit(OS.name(c.id), 13, c.state == "on" and 92 or 140), nx, 29, 13, WHITE)
   mid(c.state == "on" and string.format("%02d:%02d", t // 60, floor(t % 60)) or c.state == "dial" and "FaceCall..." or c.why or "Call ended", nx, 45, 7.5, 0xE6FFFFFF)

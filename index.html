@@ -16,8 +16,9 @@ html,body{height:100%;margin:0;background:#101217;overflow:hidden;font:600 17px 
 <script>
 (async () => {
 // A button on another site can copy this page into its own. Then everything has to come from here by its full address.
-const AWAY = !["wkjnadjkwa.github.io", "localhost"].includes(location.hostname), HOME = AWAY ? "https://wkjnadjkwa.github.io/salad-is-good/" : "";
-await new Promise((ok, no) => { const t = document.createElement("script"); t.src = HOME + "boost.js"; t.onload = ok; t.onerror = () => no(new Error("boost.js did not load")); document.head.append(t); });
+const AWAY = !["wkjnadjkwa.github.io", "localhost"].includes(location.hostname), HOME = !AWAY ? "" : typeof Boost === "undefined" ? "https://wkjnadjkwa.github.io/salad-is-good/" : Boost.base;
+// Away from home, boost.js swaps an old copy of this page for today's (see its last lines). Then it is already here.
+if (typeof Boost === "undefined") await new Promise((ok, no) => { const t = document.createElement("script"); t.src = HOME + "boost.js"; t.onload = ok; t.onerror = () => no(new Error("boost.js did not load")); document.head.append(t); });
 await new Promise(ok => { const t = document.createElement("script"); t.src = HOME + "packs.js"; t.onload = t.onerror = ok; document.head.append(t); });
 // 1. Puts the phone mod and the speed mod where Eaglercraft 26.2 keeps its mods. Runs on every visit, so they are always there and always the newest.
 // 2. Turns down the settings that cost the most (once; the speed mod can put them back).
