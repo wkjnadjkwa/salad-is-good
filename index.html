@@ -180,7 +180,8 @@ async function inside() { // copied into another page: get the game and put it r
   page += dec.decode();
   const cut = id => { const i = page.indexOf('id="' + id + '"'), j = page.indexOf(">", i) + 1; return i < 0 ? "" : page.slice(j, page.indexOf("<", j)); };
   const epk = cut("eag-inline-assets-br"), code = cut("eag-inline-decoder"), js = (page.match(/new Blob\(\["\\"use strict\\";\\nfunction createBrotli\(\)(?:[^"\\]|\\.)*"/) || [""])[0];
-  Boost.pictures = async () => blocks(new Uint8Array(await new Response(new Blob([from64(epk.replace(/\s+/g, ""))]).stream().pipeThrough(unpacker(js, from64(code.replace(/\s+/g, "")))())).arrayBuffer()));
+  Boost.epk = async () => new Uint8Array(await new Response(new Blob([from64(epk.replace(/\s+/g, ""))]).stream().pipeThrough(unpacker(js, from64(code.replace(/\s+/g, "")))())).arrayBuffer());
+  Boost.pictures = async () => blocks(await Boost.epk());
   const head = page.indexOf("<head>") + 6; if (head < 6) throw new Error("this game version is different");
   page = page.slice(0, head) + `<script>Boost.pixels(window);addEventListener("DOMContentLoaded",()=>Boost.talk(window))${END}` + page.slice(head);
   document.open(); document.write(page); document.close();
