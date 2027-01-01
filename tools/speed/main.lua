@@ -51,32 +51,17 @@ on("tick", function()
   n = n + 1; if n >= 20 then n = 0; watch() end
 end)
 
--- ---- menu ----
-local GREEN, WHITE, GREY, DARK = 0xFF3E8E4F, 0xFFFFFFFF, 0xFFB4B9C4, 0xFF2A2F3A
-local rows, menu = {}, nil
-local function box(ctx, x, y, w, h, c) ctx:fill(x, y, x + w, y + h, c) end
-local function mid(ctx, s, x, y, c, k) ctx:push(); ctx:translate(x, y); ctx:scale(k or 1); ctx:text(s, -ctx:textWidth(s) / 2, 0, c, false); ctx:pop() end
-local function button(ctx, s, x, y, w, on, mx, my, f)
-  local hot = mx >= x and mx < x + w and my >= y and my < y + 20
-  box(ctx, x, y, w, 20, on and GREEN or hot and 0xFF3B4252 or DARK); mid(ctx, s, x + w / 2, y + 6, WHITE); rows[#rows + 1] = { x, y, w, f }
-end
-menu = ui.screen({ title = "", pause = false, background = false, closeOnEsc = true,
-  render = function(s, ctx, mx, my)
-    rows = {}; local w, h = 220, 148; local x, y = floor((ctx.width - w) / 2), floor((ctx.height - h) / 2)
-    box(ctx, x, y, w, h, 0xF2171A21); mid(ctx, "Tung Tung Turbo Potato", x + w / 2, y + 10, WHITE)
-    mid(ctx, B.fps .. " FPS", x + w / 2, y + 28, WHITE, 2)
-    for i, m in ipairs({ "max", "even", "off" }) do button(ctx, MODES[m].name, x + 8 + (i - 1) * 69, y + 54, 66, B.mode == m, mx, my, function() setMode(m) end) end
-    local st = STEPS[B.step]
-    mid(ctx, B.mode == "off" and "Your own settings" or (B.page and "Sharpness " .. floor(st[1] * 100) .. "%, " or "") .. st[2] .. " chunks", x + w / 2, y + 82, GREY)
-    mid(ctx, not B.page and "Open the game from your site for more speed" or B.fast and "Fast start is on" or "Fast start is off in this browser", x + w / 2, y + 96, GREY)
-    button(ctx, B.show and "FPS corner: on" or "FPS corner: off", x + 8, y + 118, 100, false, mx, my, function() B.show = not B.show; keep() end)
-    button(ctx, "Done", x + 112, y + 118, 100, false, mx, my, function() ui.close(menu) end)
-  end,
-  onClick = function(s, x, y) for _, r in ipairs(rows) do if x >= r[1] and x < r[1] + r[3] and y >= r[2] and y < r[2] + 20 then r[4]() break end end return true end,
-})
-local function open() ui.open(menu) end
-keys.bind({ id = "menu", label = "Tung Tung Turbo Potato menu", default = "b", onPress = open })
-commands.register("boost", function() timer.after(.05, open) end, "Open Tung Tung Turbo Potato")
+-- ---- in the menu ----
+local K = require("kit")
+K.page("Speed", 4)
+K.choice("Mode", { { "max", "Max speed" }, { "even", "Balanced" }, { "off", "Off" } }, "max", function() return B.mode end, setMode)
+K.live("Now", function() return B.fps .. " fps" end)
+K.live("Picture", function() local st = STEPS[B.step] return B.mode == "off" and "Your own settings" or (B.page and floor(st[1] * 100) .. "%, " or "") .. st[2] .. " chunks" end)
+K.switch("Show fps", false, function() return B.show end, function(v) B.show = v keep() end)
+K.spot("fps", "Fps", 30, 9, 0, 0, 42, 4)
+K.group("Keys") K.key("menu", "Open this page", "b", function() events.emit("tung:open", mod.id) end)
+commands.register("boost", function() timer.after(.05, function() events.emit("tung:open", mod.id) end) end, "Open Tung Tung Turbo Potato")
 hud.add("fps", function(ctx)
-  if B.show then box(ctx, 42, 3, 34, 11, 0x80000000); ctx:text(B.fps .. " fps", 44, 5, WHITE, false) end
+  if B.show and (not try(game.screen) or K.editing) then local s = B.fps .. " fps" K.draw(ctx, "fps", ctx:textWidth(s), 9, function(ctx) K.text(ctx, s, 0, 0) end) end
 end)
+K.ready()

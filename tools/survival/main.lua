@@ -1,9 +1,10 @@
 -- Tung Tung Survival Sahur: whole trees, whole ore veins, harvest and replant, refill, sorting, graves, a map, waypoints and zoom.
 -- Changes to the world go through the game's own commands, so they only happen in your own worlds. The rest works everywhere.
-local PNG = require("png")
+local PNG, K = require("png"), require("kit") local L = K.look
 local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 local function try(f, ...) local ok, a, b, c = pcall(f, ...) if ok then return a, b, c end end
-local function opt(id, label, default) settings.toggle(id, { label = label, default = default }) end
+local opt = K.toggle
+K.page("Survival", 3) K.group("Work")
 opt("trees", "Axe cuts the whole tree", true)
 opt("veins", "Pickaxe mines the whole ore vein", true)
 opt("harvest", "Right-click harvests and replants", true)
@@ -12,11 +13,18 @@ opt("decay", "Leaves fall quickly after a tree is cut", true)
 opt("doors", "Double doors open together", true)
 opt("glow", "Torches shine in your hand", true)
 opt("grave", "Dropped items never vanish when you die", true)
-opt("map", "Map in the corner", true)
-opt("info", "Place, day and time", true)
+K.group("Screen")
+opt("map", "Map", true)
+K.slider("mapSize", "Map size", 72, 40, 160, 4)
+opt("mapMobs", "Animals and monsters on the map", true)
+opt("marks", "Waypoints in the world", true)
+opt("place", "Where you are", true)
+opt("clock", "Day, time and land", true)
 opt("target", "Name of what you look at", true)
-opt("food", "Show what food gives", true)
+opt("targetLife", "Its health", true)
+opt("food", "What food gives", true)
 opt("worn", "Warn when a tool is almost broken", true)
+K.spot("map", "Map", 74, 74, 0, 0, 3, 15) K.spot("info", "Place and time", 120, 19, 0, 0, 4, 92) K.spot("target", "Target", 90, 16, .5, 0, 0, 3) K.spot("food", "Food", 40, 9, .5, 1, 114, -29) K.spot("worn", "Tool", 46, 9, .5, 1, 117, -7)
 
 local function mine() return try(game.isSingleplayer) end
 local function cmd(c) return (pcall(commands.run, c)) end
@@ -148,7 +156,7 @@ local function sort()
   for k = 1, #list do cmd(("item replace entity @e[tag=survival_sort] container.%d with air"):format(k - 1)) end cmd("kill @e[tag=survival_sort]")
   try(sound.play, "minecraft:item.armor.equip_leather", .6, 1.2)
 end
-keys.bind({ id = "sort", label = "Sort the inventory", default = "r", onPress = sort })
+K.group("Keys") K.key("sort", "Sort the inventory", "r", sort)
 
 -- ---- places ----
 storage.places = storage.places or {}
@@ -160,8 +168,7 @@ local function mark()
   for i, p in ipairs(l) do if p.d == d and abs(p.x - x) < 6 and abs(p.z - z) < 6 then table.remove(l, i) keep(l) return ui.notify("Waypoint removed") end end
   l[#l + 1] = { x = floor(x), y = floor(y), z = floor(z), d = d, n = tostring(#l + 1) } keep(l) ui.notify("Waypoint " .. #l .. " placed")
 end
-keys.bind({ id = "mark", label = "Waypoint: place or remove", default = "n", onPress = mark })
-keys.bind({ id = "options", label = "Tung Tung Survival Sahur settings", default = "m", onPress = function() if player.exists() then settings.open() end end })
+K.key("mark", "Waypoint: place or remove", "n", mark)
 
 local dead
 local function life()
@@ -175,11 +182,11 @@ local function found() local l, d = places(), player.dimension() local x, y, z =
 
 -- ---- zoom ----
 local fov, zoom = nil, 0 if storage.fov then try(game.setOption, "fov", storage.fov) storage.fov = nil end
-settings.key("zoomKey", { label = "Zoom (hold)", default = "c" })
+K.key("zoomKey", "Zoom (hold)", "c") K.slider("zoomTo", "Zoom strength", 30, 10, 60, 5)
 on("frame", function()
-  local k = settings.zoomKey local want = k and k ~= "" and keys.isDown(k) and not game.screen() and player.exists()
+  local want = player.exists() and K.down("zoomKey")
   if want and not fov then fov = game.option("fov") storage.fov = fov zoom = fov end if not fov then return end
-  local to = want and 30 or fov zoom = zoom + (to - zoom) * .35 if abs(zoom - to) < .6 then zoom = to end game.setOption("fov", floor(zoom + .5)) if not want and zoom == fov then fov = nil storage.fov = nil end
+  local to = want and max(8, 60 - (settings.zoomTo or 30)) or fov zoom = zoom + (to - zoom) * .35 if abs(zoom - to) < .6 then zoom = to end game.setOption("fov", floor(zoom + .5)) if not want and zoom == fov then fov = nil storage.fov = nil end
 end)
 on("unload", function() if fov then game.setOption("fov", fov) storage.fov = nil end end)
 
@@ -212,42 +219,42 @@ local function drawMap(px, py, pz)
   if row >= H then row = 0 heights = {} local t = try(textures.fromData, PNG.make(W, H, table.concat(rows))) if t then if map then try(textures.release, map.t) end map = { t = t, x = mapX, z = mapZ } end end
 end
 
+local GRAVE = 0xFFC9867A
 local view -- the big map: { x, z, zoom, tex, old }
 local function paper(k) local t, rows = tiles[k], {} for z = 0, 31 do rows[#rows + 1] = "\0" for x = 1, 32 do rows[#rows + 1] = INK[t[z * 32 + x]] or "\24\26\32" end end return try(textures.fromData, PNG.make(32, 32, table.concat(rows))) end
-local function button(ctx, s, x, y, mx, my) local over = mx >= x and mx < x + 18 and my >= y and my < y + 18 ctx:fill(x, y, x + 18, y + 18, over and 0xFF4A5060 or 0xFF2C313C) ctx:text(s, x + 7, y + 5, 0xFFFFFFFF, false) end
+local function button(ctx, s, x, y, mx, my) local over = mx >= x and mx < x + 18 and my >= y and my < y + 18 ctx:fill(x, y, x + 18, y + 18, over and L.accent or L.panel) ctx:text(s, x + 7, y + 5, over and 0xFF17181A or L.text, false) end
 local atlas = ui.screen({ title = "", pause = false, closeOnEsc = true,
   render = function(_, ctx, mx, my) if not view then return end local w, h, s = ctx.width, ctx.height, view.zoom ctx:fill(0, 0, w, h, 0xFF181A20) local made = 0
     local size = 64 * s for tx = floor((view.x - w / 2 / s) / 64), floor((view.x + w / 2 / s) / 64) do for tz = floor((view.z - h / 2 / s) / 64), floor((view.z + h / 2 / s) / 64) do local k = tx .. "," .. tz
       if tiles[k] and not view.tex[k] and made < 3 then view.tex[k] = paper(k) made = made + 1 end
       if view.tex[k] then local x0, y0 = floor(w / 2 + (tx * 64 - view.x) * s), floor(h / 2 + (tz * 64 - view.z) * s) ctx:image(view.tex[k], x0, y0, floor(w / 2 + (tx * 64 + 64 - view.x) * s) - x0, floor(h / 2 + (tz * 64 + 64 - view.z) * s) - y0) end end end
     local function at(x, z) return floor(w / 2 + (x - view.x) * s), floor(h / 2 + (z - view.z) * s) end
-    for _, p in ipairs(here or {}) do if p.d == player.dimension() then local a, b = at(p.x, p.z) local c = p.grave and 0xFFFF6050 or 0xFF60C8FF ctx:fill(a - 2, b - 2, a + 3, b + 3, 0xFF000000) ctx:fill(a - 1, b - 1, a + 2, b + 2, c) ctx:text(p.n, a + 5, b - 3, c, true) end end
-    local px, _, pz = player.pos() local a, b = at(px, pz) local yaw = math.rad(player.yaw()) ctx:fill(a - 2, b - 2, a + 3, b + 3, 0xFF000000) ctx:fill(a - 1, b - 1, a + 2, b + 2, 0xFFFFFFFF) local u, v = floor(a - math.sin(yaw) * 6), floor(b + math.cos(yaw) * 6) ctx:fill(u, v, u + 2, v + 2, 0xFFFFE060)
+    for _, p in ipairs(here or {}) do if p.d == player.dimension() then local a, b = at(p.x, p.z) local c = p.grave and GRAVE or L.accent ctx:fill(a - 2, b - 2, a + 3, b + 3, 0xFF000000) ctx:fill(a - 1, b - 1, a + 2, b + 2, c) ctx:text(p.n, a + 5, b - 3, c, true) end end
+    local px, _, pz = player.pos() local a, b = at(px, pz) local yaw = math.rad(player.yaw()) ctx:fill(a - 2, b - 2, a + 3, b + 3, 0xFF000000) ctx:fill(a - 1, b - 1, a + 2, b + 2, 0xFFFFFFFF) local u, v = floor(a - math.sin(yaw) * 6), floor(b + math.cos(yaw) * 6) ctx:fill(u, v, u + 2, v + 2, L.accent)
     ctx:text(floor(view.x + (mx - w / 2) / s) .. "  " .. floor(view.z + (my - h / 2) / s), 6, h - 13, 0xFFD0D0D0, true) button(ctx, "+", w - 24, h - 46, mx, my) button(ctx, "-", w - 24, h - 24, mx, my) view.w, view.h = w, h end,
   onClick = function(_, x, y) if not view or not view.w then return end local w, h = view.w, view.h
     if x >= w - 24 and y >= h - 46 then if y < h - 26 then view.zoom = min(4, view.zoom * 2) else view.zoom = max(.25, view.zoom / 2) end else view.x, view.z = view.x + (x - w / 2) / view.zoom, view.z + (y - h / 2) / view.zoom end return true end })
 local function fold() if view then for _, t in pairs(view.tex) do try(textures.release, t) end view = nil end end
-keys.bind({ id = "worldmap", label = "World map", default = "k", onPress = function() if not player.exists() or game.screen() then return end fold() openMap() local x, _, z = player.pos() view = { x = x, z = z, zoom = 1, tex = {} } ui.open(atlas) end })
+K.key("worldmap", "World map", "k", function() fold() openMap() local x, _, z = player.pos() view = { x = x, z = z, zoom = 1, tex = {} } ui.open(atlas) end)
 
 -- ---- what is on the screen ----
 local FOOD = { apple = 4, baked_potato = 5, beetroot = 1, beetroot_soup = 6, bread = 5, carrot = 3, chorus_fruit = 4, cooked_beef = 8, cooked_chicken = 6, cooked_cod = 5, cooked_mutton = 6, cooked_porkchop = 8, cooked_rabbit = 5, cooked_salmon = 6, cookie = 2, dried_kelp = 1, enchanted_golden_apple = 4, glow_berries = 2, golden_apple = 4, golden_carrot = 6, honey_bottle = 6, melon_slice = 2, mushroom_stew = 6, potato = 1, pumpkin_pie = 8, rabbit_stew = 10, beef = 3, chicken = 2, cod = 2, mutton = 2, porkchop = 3, rabbit = 3, salmon = 2, rotten_flesh = 4, suspicious_stew = 6, sweet_berries = 2, tropical_fish = 1 }
-local WHITE, SHADE = 0xFFFFFFFF, 0x90000000
+local WHITE = 0xFFFFFFFF
 local state, look, mobs, line1, line2, warned = {}, nil, {}, "", "", nil
-local function label(ctx, s, x, y, c) local w = ctx:textWidth(s) ctx:fill(x - w // 2 - 2, y - 2, x + w // 2 + 3, y + 9, SHADE) ctx:text(s, x - w // 2, y, c or WHITE, false) end
+local function label(ctx, s, x, y, c) local w = ctx:textWidth(s) ctx:fill(x - w // 2 - 3, y - 3, x + w // 2 + 4, y + 10, L.back) ctx:text(s, x - w // 2, y, c or L.text, false) end
 hud.add("survival", function(ctx)
-  if not state.on or game.screen() then return end local w, h = ctx.width, ctx.height local x, y, z = player.pos()
+  if not state.on or game.screen() and not K.editing then return end local w, h = ctx.width, ctx.height local x, y, z = player.pos()
   -- waypoints in the world
-  for _, p in ipairs(here or {}) do if p.d == state.d then local a, b, q = camera.project(p.x + .5, p.y + 1.5, p.z + .5) if a and b and a > 0 and a < w and b > 0 and b < h then local far = floor(math.sqrt((p.x - x) ^ 2 + (p.y - y) ^ 2 + (p.z - z) ^ 2)) if far > 3 then label(ctx, p.n .. "  " .. far .. "m", floor(a), floor(b), p.grave and 0xFFFF8070 or 0xFF9CE0FF) end end end end
-  local my = 16
-  if settings.map and map then local size, x0 = 72, 4 local k = size / W ctx:fill(x0 - 1, my - 1, x0 + size + 1, my + size + 1, 0xFF1A1A1A) ctx:image(map.t, x0, my, size, size)
+  for _, p in ipairs(settings.marks and not K.editing and here or {}) do if p.d == state.d then local a, b, q = camera.project(p.x + .5, p.y + 1.5, p.z + .5) if a and b and a > 0 and a < w and b > 0 and b < h then local far = floor(math.sqrt((p.x - x) ^ 2 + (p.y - y) ^ 2 + (p.z - z) ^ 2)) if far > 3 then label(ctx, p.n .. "  " .. far .. "m", floor(a), floor(b), p.grave and GRAVE or L.accent) end end end end
+  if settings.map and map then local size, x0, my = settings.mapSize or 72, 1, 1 K.draw(ctx, "map", size + 2, size + 2, function(ctx) local k = size / W ctx:fill(0, 0, size + 2, size + 2, L.panel) ctx:image(map.t, x0, my, size, size)
     local function dot(wx, wz, c, r, edge) local a, b = (wx - map.x) * k, (wz - map.z) * k if edge then a, b = max(1, min(size - 2, a)), max(1, min(size - 2, b)) elseif a < 1 or b < 1 or a > size - 1 or b > size - 1 then return end a, b = floor(x0 + a), floor(my + b) ctx:fill(a - r, b - r, a + r + 1, b + r + 1, c) end
-    for _, m in ipairs(mobs) do dot(m.x, m.z, m.c, 0) end for _, p in ipairs(here or {}) do if p.d == state.d then dot(p.x, p.z, p.grave and 0xFFFF6050 or 0xFF60C8FF, 1, true) end end
-    local yaw = math.rad(player.yaw()) dot(x - math.sin(yaw) * 4, z + math.cos(yaw) * 4, 0xFFFFE060, 0) dot(x, z, WHITE, 1) my = my + size + 4 end
-  if settings.info then ctx:text(line1, 4, my, WHITE, true) ctx:text(line2, 4, my + 10, 0xFFD0D0D0, true) end
-  if settings.target and look then label(ctx, look.t, w // 2, 5) if look.hp then local r = 60 ctx:fill(w // 2 - 30, 16, w // 2 + 30, 18, 0xFF401010) ctx:fill(w // 2 - 30, 16, w // 2 - 30 + floor(r * look.hp), 18, 0xFFE04040) end end
-  if state.survival then local i = state.item
-    if settings.food and i and FOOD[short(i.id)] then ctx:text("+" .. FOOD[short(i.id)] .. " food", w // 2 + 94, h - 38, 0xFFF0C070, true) end
-    if settings.worn and i and i.maxDamage > 0 and i.damage / i.maxDamage > .75 then local n = i.maxDamage - i.damage ctx:text(n .. " left", w // 2 + 94, h - 16, n / i.maxDamage < .1 and 0xFFFF6050 or 0xFFFFD060, true) end end
+    for _, m in ipairs(mobs) do dot(m.x, m.z, m.c, 0) end for _, p in ipairs(here or {}) do if p.d == state.d then dot(p.x, p.z, p.grave and GRAVE or L.accent, 1, true) end end
+    local yaw = math.rad(player.yaw()) dot(x - math.sin(yaw) * 4, z + math.cos(yaw) * 4, L.accent, 0) dot(x, z, WHITE, 1) end) end
+  local two = settings.place and settings.clock if settings.place or settings.clock then K.draw(ctx, "info", max(settings.place and ctx:textWidth(line1) or 0, settings.clock and ctx:textWidth(line2) or 0), two and 19 or 9, function(ctx) if settings.place then K.text(ctx, line1, 0, 0) end if settings.clock then K.text(ctx, line2, 0, two and 10 or 0, L.dim) end end) end
+  if settings.target and (look or K.editing) then local t = look or { t = "Oak Log" } local r = ctx:textWidth(t.t) + 8 K.draw(ctx, "target", r, t.hp and 16 or 13, function(ctx) label(ctx, t.t, r // 2, 3) if t.hp and settings.targetLife then ctx:fill(0, 14, r, 15, 0x50000000) ctx:fill(0, 14, floor(r * t.hp), 15, GRAVE) end end) end
+  if state.survival and not K.editing then local i = state.item
+    if settings.food and i and FOOD[short(i.id)] then K.draw(ctx, "food", 40, 9, function(ctx) K.text(ctx, "+" .. FOOD[short(i.id)] .. " food", 0, 0, L.accent) end) end
+    if settings.worn and i and i.maxDamage > 0 and i.damage / i.maxDamage > .75 then local n = i.maxDamage - i.damage K.draw(ctx, "worn", 46, 9, function(ctx) K.text(ctx, n .. " left", 0, 0, n / i.maxDamage < .1 and GRAVE or L.accent) end) end end
 end)
 local HOSTILE = {} for n in ("zombie husk drowned skeleton stray bogged creeper spider cave_spider witch enderman slime phantom pillager vindicator evoker ravager vex blaze ghast magma_cube wither_skeleton hoglin piglin_brute zoglin guardian elder_guardian shulker silverfish endermite warden breeze zombie_villager parched"):gmatch("%S+") do HOSTILE["minecraft:" .. n] = true end
 
@@ -258,8 +265,8 @@ on("tick", function()
   if settings.map then if ticks % 20 == 0 then openMap() end drawMap(x, y, z) end if ticks % 3 == 0 then glow(x, y, z) end if view and not game.screen() then fold() end if ticks % 1200 == 0 then saveMap() end
   if ticks % 4 == 0 then state.item, state.survival, state.d = player.heldItem(), playing(), player.dimension() here = places() found()
     local l = settings.target and player.lookingAt() look = nil
-    if l and l.type == "block" then look = { t = pretty(l.id) } elseif l and l.entity then local e = l.entity local hp, top = l.health, l.maxHealth if type(e) == "table" then hp, top = e.health, e.maxHealth end look = { t = l.name or pretty(l.id) } if hp and top and top > 0 then look.hp = max(0, min(1, hp / top)) look.t = look.t .. "  " .. math.ceil(hp) .. "/" .. math.ceil(top) end end end
-  if ticks % 10 == 0 then mobs = {} if settings.map then for _, e in pairs(world.entities(40)) do if e.health and abs(e.y - y) < 20 then mobs[#mobs + 1] = { x = e.x, z = e.z, c = e.isPlayer and WHITE or HOSTILE[e.type] and 0xFFFF4040 or 0xFF50E060 } end end end
+    if l and l.type == "block" then look = { t = pretty(l.id) } elseif l and l.entity then local e = l.entity local hp, top = l.health, l.maxHealth if type(e) == "table" then hp, top = e.health, e.maxHealth end look = { t = l.name or pretty(l.id) } if hp and top and top > 0 then look.hp = max(0, min(1, hp / top)) if settings.targetLife then look.t = look.t .. "  " .. math.ceil(hp) .. "/" .. math.ceil(top) end end end end
+  if ticks % 10 == 0 then mobs = {} if settings.map and settings.mapMobs then for _, e in pairs(world.entities(40)) do if e.health and abs(e.y - y) < 20 then mobs[#mobs + 1] = { x = e.x, z = e.z, c = e.isPlayer and WHITE or HOSTILE[e.type] and 0xFFCF7466 or 0xFFC4D2B4 } end end end
     local t = world.timeOfDay() local mins = floor((t / 1000 + 6) % 24 * 60) line1 = ("%d %d %d  %s"):format(floor(x), floor(y), floor(z), player.facing()) line2 = ("Day %d  %02d:%02d  %s"):format(world.day() + 1, mins // 60, mins % 60, pretty((player.biome() or ""):gsub("_foothills", "")))
     local i = state.item if settings.worn and state.survival and i and i.maxDamage > 0 and i.maxDamage - i.damage <= max(5, i.maxDamage * .05) then if warned ~= i.id then warned = i.id ui.notify(i.name .. " is almost broken") try(sound.play, "minecraft:block.note_block.bass", 1, .7) end elseif not i or warned ~= i.id then warned = nil end end
 end)
@@ -279,3 +286,4 @@ end
 r("smelting", { id = "flesh_to_leather", input = "minecraft:rotten_flesh", result = "minecraft:leather" })
 r("shapeless", { id = "wool_to_string", ingredients = { "minecraft:white_wool" }, result = "minecraft:string", count = 4 })
 r("shapeless", { id = "gravel_to_flint", ingredients = { "minecraft:gravel", "minecraft:gravel", "minecraft:gravel" }, result = "minecraft:flint", count = 3 })
+K.ready()

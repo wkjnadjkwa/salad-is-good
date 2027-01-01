@@ -2,6 +2,48 @@
 
 The repository is public: keep personal details out of these notes. Work also happens on GitHub from other sessions, so fetch `main` first.
 
+## 2027-01-01, later: wildlife, one menu for everything, friends without mods (live)
+
+Built and checked in the real game. New ids in `MODS` in `index.html`: `wildlife` and `tungmenu`.
+
+| Folder | Id | Name |
+|---|---|---|
+| `wildlife` | `wildlife` | Tung Tung Wildlife Sahur |
+| `wildlife-off` | `wildlife` | the same one asleep: with Mods Off it turns the animals back into normal ones |
+| `menu` | `tungmenu` | Tung Tung Tweak Tweak |
+
+### Wishes from the user
+- A friend without mods who joins by LAN must see everything that can be seen.
+- Every key can be changed, every part of the screen can be moved, everything can be set. Minimal and clean, no bright colours.
+- Work with the "Eaglercraft Mod Studio" skill: no placeholders, nothing half finished.
+
+### Friends without mods
+- New items or entities would throw them out. So only the game's own things are used: the phone is a `nautilus_shell` with components, the
+  animals are invisible normal animals carrying `item_display` pieces. `guests()` in `boost.js` makes the versions match.
+- Players with mods see the textures and models through `assets/minecraft/items/*.json`, the others see pieces made of blocks.
+- The minimap and the other extras only exist in a game that has the mods.
+
+### Wildlife
+- `animals.js` holds the animals, `build.js` makes the files (run by `tools/wildlands/build.js`) and `bodies.lua`. Don't edit `bodies.lua`.
+- **No function files (`*.mcfunction`) in the pack:** the world crashes on opening. Lua sends the commands instead.
+- Checks on entities need `minecraft:entity_type`, `minecraft:flags` and so on as names.
+
+### The menu
+- `tools/shared/kit.lua` goes into every mod. Use it for settings (`K.toggle`, `K.slider`, `K.choice`), keys (`K.key`) and parts of the screen
+  (`K.spot`, `K.draw`). Colours come from `K.look`. The mods hand their pages to the menu with events.
+- Colours with see-through 0 are drawn solid, so `alpha()` never goes below 1.
+- On a slow computer a click or a whole drag fits between two pictures. Don't count on the mouse having hovered first.
+- The 3D phone draws its screen flat on the picture first, and what it covers is gone. `Solid.taken` keeps it off the parts in use.
+
+### Checked
+All animals on a game with mods, deer, raccoon, bear, ducks and squirrel for a LAN guest without any, breeding, drops, a tamed raccoon's gifts, no wildlife next to villagers, no
+measurable loss of speed, Mods Off and On again, a new survival world from the Play-button copy. Menu: every page, colour, slider, key change,
+moving, hiding, Reset all, kept after a reload, the button on the pause screen.
+
+### Not checked
+A real Chromebook and a real `about:blank`, a LAN guest on another network, taming by hand with real fish, worlds that still hold the old
+phone item, a phone crafted by a guest.
+
 ## 2027-01-01: everything below is live
 
 Mods live in `tools/<folder>/`, and `node tools/pack-mods.js` makes `mods/<id>.zip`:

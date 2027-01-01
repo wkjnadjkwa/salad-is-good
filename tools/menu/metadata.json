@@ -1,0 +1,20 @@
+{
+  "id": "tungmenu",
+  "name": "Tung Tung Tweak Tweak",
+  "version": "1.0.0",
+  "description": "One clean menu for all the mods: change every key, move everything on your screen, pick how it looks. Press M.",
+  "authors": [
+    "Tung Tung Tweak Tweak"
+  ],
+  "icon": "icon.png",
+  "main": "main.lua",
+  "api": 1,
+  "minecraft": [
+    "26.2",
+    "26.3",
+    "26.4"
+  ],
+  "permissions": [
+    "commands"
+  ]
+}

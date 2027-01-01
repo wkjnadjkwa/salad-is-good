@@ -1,7 +1,7 @@
 -- The phone as a real solid thing in front of your eyes, drawn in 3D with the same camera as your own arm.
 -- The screen is drawn flat first, picked up off the picture, and then put on the front of the phone.
 local S = { ok = gl ~= nil and gl.mainFramebuffer ~= nil and gl.program ~= nil }
-local floor, max, min, sin, cos, rad, tan = math.floor, math.max, math.min, math.sin, math.cos, math.rad, math.tan
+local floor, max, min, sin, cos, rad, tan, abs = math.floor, math.max, math.min, math.sin, math.cos, math.rad, math.tan, math.abs
 local T = tan(rad(35)) -- your arm is always drawn with this much view, whatever your FOV is
 local HW, HH, HD, U = 88, 168, 7, 1 / 336 -- half sizes in phone units, and one unit in blocks
 local prog, loc, back, shot, fb, bw, bh, lw, lh
@@ -40,12 +40,26 @@ local function point(x, y, z) -- phone units to a place on the picture: -1 to 1,
   local X, Y, Z = C[1] + r[1] * x + u[1] * y + f[1] * z, C[2] + r[2] * x + u[2] * y + f[2] * z, C[3] + r[3] * x + u[3] * y + f[3] * z
   return X / (-Z * T), Y / (-Z * T)
 end
+-- What the flat screen covers is gone from the picture, so while you carry the phone it keeps off the map, the hotbar and whatever else is on the screen.
+local spot, looked = nil, 0
+local function free(w, h, x0, y0)
+  looked = looked + 1; if spot and spot.w == w and spot.h == h and looked % 45 > 0 then return spot.x, spot.y, spot.s end
+  local taken = S.taken(w, h); local best, cost
+  for _, k in ipairs({ .68, .56, .45 }) do local s = k * h / 320; local a, b = 160 * s, 320 * s
+    for i = 0, 10 do for j = 0, 7 do
+      local x, y = (w - a) * i / 10, (h - b) * j / 7; if i == 0 and j == 0 then x, y = min(x0, w - a), min(y0, h - b) end
+      local c = (.68 - k) * 6000 + (abs(x - x0) + abs(y - y0)) * .5
+      for _, t in ipairs(taken) do local p, q = min(x + a, t[1] + t[3]) - max(x, t[1]), min(y + b, t[2] + t[4]) - max(y, t[2]); if p > 0 and q > 0 then c = c + (40 + p * q) * t[5] * 20 end end
+      if not cost or c < cost then best, cost = { x = x, y = y, s = s, w = w, h = h }, c end
+    end end end
+  spot = best; return best.x, best.y, best.s
+end
 --- Where the flat screen has to be drawn so the real one is as sharp as it can be: x, y, size, in the game's own units.
 function S.flat(w, h)
   local _, y1 = point(80, 0); local _, y2 = point(80, 320); local cx, cy = point(80, 160)
   local s = min((h - 2) / 320, (y1 - y2) * h / 2 / 320); local x, y = w / 2 + cx * h / 2 - 80 * s, h / 2 - cy * h / 2 - 160 * s
   if pose.near > .5 then x = min(x, w - 162 - 160 * s); y = min(y, h - 24 - 320 * s) end -- clear of the pop-ups in the corner and of the hotbar
-  if pose.near <= .5 then s = max(s, .68 * h / 320); x, y = min(x, w / 2 + .3675 * h - 160 * s), min(y, .2 * h) end -- held low it is small, so draw it bigger, between the crosshair and your arm, and shrink it
+  if pose.near <= .5 then s = max(s, .68 * h / 320); x, y = min(x, w / 2 + .3675 * h - 160 * s), min(y, .2 * h); if S.taken then return free(w, h, max(0, x), max(0, y)) end end -- held low it is small, so draw it bigger, between the crosshair and your arm, and shrink it
   return max(0, min(w - 160 * s, x)), max(0, min(h - 320 * s, y)), s
 end
 --- The spot on the phone under the mouse.

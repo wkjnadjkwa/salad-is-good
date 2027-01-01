@@ -25,7 +25,7 @@ await new Promise(ok => { const t = document.createElement("script"); t.src = HO
 // 3. Unpacks the game one time and keeps the result in the browser. Every later start skips that work.
 // 4. Adds the Wildlands land and buildings to the game's files.
 // 5. Opens the game. If anything in step 3 is not allowed, the normal game.html opens instead.
-const MODS = ["blockphone", "potatoboost", "bettersurvival", "landloader"], CACHE = "potato-boost-1", BUILD = 1;
+const MODS = ["blockphone", "potatoboost", "bettersurvival", "landloader", "wildlife", "tungmenu"], CACHE = "potato-boost-1", BUILD = 1;
 const DB = "_net_lax1dude_eaglercraft_v1_8_internal_PlatformFilesystem_1_8_8_worlds", STORE = "filesystem";
 const done = q => new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
 const say = (t, k) => { document.getElementById("say").textContent = t; const b = document.getElementById("bar"); b.style.visibility = k === undefined ? "hidden" : "visible"; if (k !== undefined) b.firstChild.style.width = k * 100 + "%"; };
@@ -54,6 +54,8 @@ async function settings(files) {
 // ---- mods ----
 async function install() {
   const zips = await Promise.all(MODS.map(async id => { const r = await fetch(HOME + "mods/" + id + ".zip", { cache: "no-cache" }); if (!r.ok) throw new Error(id + " is missing (" + r.status + ")"); return r.arrayBuffer(); }));
+  // With the mods off this small one turns the wildlife in saved worlds back into normal animals.
+  const tidy = Boost.get("mods", "on") === "off" ? await fetch(HOME + "mods/wildlife-off.zip", { cache: "no-cache" }).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null) : null;
   const open = indexedDB.open(DB, 1);
   open.onupgradeneeded = () => { if (!open.result.objectStoreNames.contains(STORE)) open.result.createObjectStore(STORE, { keyPath: ["path"] }); };
   const db = await done(open);
@@ -68,8 +70,8 @@ async function install() {
   for (const dir of ["zeus", "zeus/mods"]) if (!await done(files.get([dir + "/.eaglerfsdir"]))) put(dir + "/.eaglerfsdir", new ArrayBuffer(0));
   MODS.forEach((id, i) => { if (!list.mods.some(m => m.id === id)) list.mods.push({ enabled: true, id }); put("zeus/mods/" + id + ".zip", zips[i]); }); // other mods, and ones you turned off, stay as they are
   const off = Boost.get("mods", "on") === "off", were = Boost.get("modsWere", null); // the switch on the title screen
-  if (off) { const on = list.mods.filter(m => m.enabled).map(m => m.id); if (on.length || were === null) Boost.set("modsWere", JSON.stringify([...new Set([...JSON.parse(were || "[]"), ...on])])); list.mods.forEach(m => { m.enabled = false; }); }
-  else if (were !== null) { const on = JSON.parse(were); list.mods.forEach(m => { if (on.includes(m.id)) m.enabled = true; }); localStorage.removeItem("potato.modsWere"); }
+  if (off) { const on = list.mods.filter(m => m.enabled && !(were !== null && m.id === "wildlife")).map(m => m.id); if (on.length || were === null) Boost.set("modsWere", JSON.stringify([...new Set([...JSON.parse(were || "[]"), ...on])])); list.mods.forEach(m => { m.enabled = false; }); if (tidy) { list.mods.find(m => m.id === "wildlife").enabled = true; put("zeus/mods/wildlife.zip", tidy); } }
+  else if (were !== null) { const on = JSON.parse(were); list.mods.forEach(m => { m.enabled = on.includes(m.id) || m.enabled && m.id !== "wildlife"; }); localStorage.removeItem("potato.modsWere"); }
   put("zeus/mods.json", new TextEncoder().encode(JSON.stringify(list, null, 2)).buffer);
   if (opt) put("options.txt", new TextEncoder().encode(opt.text || opt).buffer);
   await saved; db.close();

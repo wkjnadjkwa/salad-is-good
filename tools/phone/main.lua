@@ -17,10 +17,14 @@ local function first()
   if not (camera and camera.pos and player.eyePos) then return true end
   local x, y, z = try(camera.pos); local a, b, c = try(player.eyePos); return not x or not a or (x - a) ^ 2 + (y - b) ^ 2 + (z - c) ^ 2 < .36
 end
-local PHONE = "blockphone:phone"
-local function holding() local h = player and player.heldItem and try(player.heldItem); if type(h) == "table" then h = h.id or h.item or h.name end; return h and tostring(h):find(PHONE, 1, true) ~= nil or false, h end
+-- Inside, the phone is one of the game's own items with a name and a look on it. A new kind of item would throw out every friend who joins without mods.
+-- With the mods you see the phone (tools/wildlands/build.js adds its look), without them a small dark screen.
+local BASE, TAG = "minecraft:nautilus_shell", '[custom_data~{tung:"phone"}]'
+local PHONE, GIVE = BASE .. TAG, BASE .. '[custom_data={tung:"phone"},item_name="Phone",item_model="minecraft:black_stained_glass_pane",custom_model_data={strings:["phone"]},max_stack_size=1]'
+local function isPhone(i) return type(i) == "table" and i.id == BASE and i.name == "Phone" end
+local function holding() local h = player and player.heldItem and try(player.heldItem); return isPhone(h), h end
 --- Which slot your phone is in, or nil when you have none.
-local function slot() local best; for _, i in ipairs(player and player.inventory and try(player.inventory) or {}) do if tostring(i.id) == PHONE then local n = i.slot or 99; if not best or n < best then best = n end end end; return best end
+local function slot() local best; for _, i in ipairs(player and player.inventory and try(player.inventory) or {}) do if isPhone(i) then local n = i.slot or 99; if not best or n < best then best = n end end end; return best end
 --- On a call, or looking through the camera: then it stays up while you walk.
 local function call() local c = OS.call; return c and not c.mini and c.state ~= "ring" and c or nil end
 local function busy() return call() ~= nil or OS.window() end
@@ -133,11 +137,7 @@ end
 --- Keep the phone up, but let go of the mouse, so you can walk and look around.
 function OS.holdPhone() if isOpen then keep = true; ui.close(screen) end end
 -- A real thing you craft. The game draws it when others look at you.
-if items and items.register then
-  local ok, err = pcall(items.register, "phone", { name = "Phone", model = "assets/blockphone/models/item/phone.json", stack = 1, tab = "tools_and_utilities", onUse = function() if not isOpen then timer.after(.05, open) end end })
-  if not ok then try(mod.warn, "phone item: " .. tostring(err)) end
-  if recipes and recipes.shaped then pcall(recipes.shaped, { pattern = { "III", "IGI", "IRI" }, key = { I = "minecraft:iron_ingot", G = "minecraft:glass_pane", R = "minecraft:redstone" }, result = PHONE }) end
-end
+on("item_use", function() if not isOpen and holding() then timer.after(.05, open) end end)
 on("mouse_click", function(e)
   if isOpen then if e.action == "release" then local _, _, d = OS.mouse(); if d then OS.release(at(e.x or 0, e.y or 0)) end end return end
   if e.screen or not item or e.button ~= "left" or e.action ~= "press" then return end
@@ -148,20 +148,31 @@ on("char", function(e) if isOpen then OS.type(e.char) end end)
 
 -- ---- keys ----
 local function free() return not isOpen and not (game.screen and try(game.screen)) end
-keys.bind({ id = "open", label = "Phone", default = "g", onPress = function()
+local K = require("kit") K.page("Phone", 2)
+K.key("open", "Take or put away", "g", function()
   if not free() then return end
   if holding() and busy() and before and OS.window() then OS.home(); return giveBack() end -- out of the camera and away
   if take() then timer.after(.06, open) end
-end })
-keys.bind({ id = "hold", label = "Hold phone", default = "h", onPress = function()
+end)
+K.key("hold", "Hold it and walk", "h", function()
   if not free() then return end
   if holding() then if before then giveBack() else local s = try(player.selectedSlot) or 1; try(player.selectSlot, s > 1 and s - 1 or 2) end else take(true) end
-end })
-keys.bind({ id = "button", label = "Phone button", default = "v", onPress = function()
+end)
+K.key("button", "Camera, answer and mute", "v", function()
   if not item or not free() then return end
   H.tap, H.tx, H.ty = 1, 80, 272; local c = OS.call; lastUse = OS.t
   if c and c.state == "ring" then OS.answerCall() elseif c and c.state == "on" and not c.mini then c.mute = not c.mute; F.mute(c.mute); OS.sound("tick", c.mute and .8 or 1.4) elseif OS.window() then OS.snap() else OS.unlock(); OS.open("camera") end
-end })
+end)
+-- the parts of the screen that are in use, from all the mods
+local parts = {}; events.on("tung:page", function(p) if type(p) == "table" and p.id and p.spots then parts[p.id] = p.spots end end)
+local OFTEN = { map = 1, info = 1, hotbar = 1, target = 1, fps = 1 }
+function Solid.taken(w, h)
+  local l = { { w / 2 - 9, h / 2 - 9, 18, 18, 1 } }
+  for _, spots in pairs(parts) do for _, s in ipairs(spots) do if not s.v.off then local x, y, k = s.place(w, h); l[#l + 1] = { x, y, s.w * k, s.h * k, OFTEN[s.id] or .02 } end end end
+  return l
+end
+events.emit("tung:ask")
+K.ready()
 --- /phone opens it. /phone music opens an app, and /phone google cats searches.
 commands.register("phone", function(args, raw)
   local line = type(raw) == "string" and raw or type(args) == "table" and table.concat(args, " ") or tostring(args or ""); line = line:gsub("^/?phone%s*", "")
@@ -225,12 +236,12 @@ local LACKS = "unless items entity @s container.* " .. PHONE .. " unless items e
 local NEW = "@a unless score @s tung_has matches 1"
 local function handOut()
   if not (commands and commands.run and game.isSingleplayer and try(game.isSingleplayer)) then return end
-  if not ready then ready = true; run("scoreboard objectives add tung_died deathCount"); run("scoreboard objectives add tung_has dummy"); run("scoreboard players reset * tung_has") end -- looks again every time the world opens: with the mods off the game forgets the phone
+  if not ready then ready = true; run("scoreboard objectives add tung_died deathCount"); run("scoreboard objectives add tung_has dummy"); run("scoreboard players reset * tung_has") end -- looks again every time the world opens
   -- the one that fell on the ground goes, so there are never two
   run("execute if entity @a[scores={tung_died=1..}] as @e[type=item] if items entity @s contents " .. PHONE .. " unless data entity @s Thrower run kill @s")
   for _, who in ipairs({ NEW, "@e[type=player,scores={tung_died=1..}]" }) do
-    run("execute as " .. who .. " " .. LACKS .. " unless items entity @s hotbar.8 * run item replace entity @s hotbar.8 with " .. PHONE)
-    run("execute as " .. who .. " " .. LACKS .. " run give @s " .. PHONE)
+    run("execute as " .. who .. " " .. LACKS .. " unless items entity @s hotbar.8 * run item replace entity @s hotbar.8 with " .. GIVE)
+    run("execute as " .. who .. " " .. LACKS .. " run give @s " .. GIVE)
   end
   run("execute as " .. NEW .. " run scoreboard players set @s tung_has 1"); run("scoreboard players reset @e[type=player,scores={tung_died=1..}] tung_died")
 end

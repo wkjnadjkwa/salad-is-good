@@ -21,10 +21,21 @@ const Boost = {
     } catch (e) { console.warn("No profile kept", e); }
   },
 
+  // ---- friends without mods ----
+  /** A friend who joins over LAN says "I already have the 26.2 files". Then the world sends only the names of its new land, which a game without mods does not know, and the friend is thrown out.
+   *  So that one answer is changed as it comes in. Then the world sends all of its land, and everyone can join. */
+  guests(win) {
+    const P = win.RTCPeerConnection; if (!P) return; const SAID = [4, 99, 111, 114, 101, 4, 50, 54, 46, 50], seen = new WeakSet(); // core 26.2
+    const watch = ch => { if (!ch || seen.has(ch)) return; seen.add(ch); let n = 0; const look = e => { if (++n > 40) return ch.removeEventListener("message", look); if (!(e.data instanceof win.ArrayBuffer)) return;
+      const b = new Uint8Array(e.data); if (b.length > 4000) return; for (let i = 0; i + 10 <= b.length; i++) if (SAID.every((v, k) => b[i + k] === v)) b[i + 9] = 84; }; ch.addEventListener("message", look); };
+    const make = P.prototype.createDataChannel; P.prototype.createDataChannel = function () { const ch = make.apply(this, arguments); watch(ch); return ch; };
+    win.RTCPeerConnection = new Proxy(P, { construct(T, a, N) { const pc = Reflect.construct(T, a, N); pc.addEventListener("datachannel", e => watch(e.channel)); return pc; } });
+  },
+
   // ---- fewer pixels ----
   scale: 1, least: 0, // least: the phone is open, so its text has to be readable
   pixels(win) {
-    this.self();
+    this.self(); this.guests(win);
     const was = Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), get = was && was.get, first = win.devicePixelRatio || 1;
     this.scale = this.get("mode", "max") === "off" ? 1 : Math.min(1, Math.max(.3, Number(this.get("scale", 1)) || 1));
     Object.defineProperty(win, "devicePixelRatio", { configurable: true, get: () => {
@@ -43,13 +54,13 @@ const Boost = {
     doc.body.appendChild(web);
     // The switch on the title screen. It goes away once you are in a world or on a server.
     const sw = doc.createElement("button"), off = this.get("mods", "on") === "off"; sw.textContent = off ? "Mods: Off" : "Mods: On";
-    sw.style.cssText = "position:fixed;display:none;top:10px;right:10px;z-index:2147482000;padding:9px 16px;border:2px solid #000;background:" + (off ? "#6b6b6b" : "#3e8e4f") + ";color:#fff;font:600 15px system-ui,sans-serif;cursor:pointer";
+    sw.style.cssText = "position:fixed;display:none;top:10px;right:10px;z-index:2147482000;padding:9px 16px;border:1px solid rgba(255,255,255,.16);background:rgba(17,18,20,.84);color:" + (off ? "#a3a5a8" : "#f1f0ec") + ";font:500 14px system-ui,sans-serif;cursor:pointer";
     sw.onclick = () => { sw.textContent = "Restarting"; this.set("mods", off ? "on" : "off");
       if (this.away) { sw.textContent = "Press Play again"; return setTimeout(() => location.protocol === "about:" ? win.close() : location.reload(), 900); }
       location.replace(this.base + location.search); };
     doc.body.appendChild(sw);
     // Adds building mods from the player's own computer. See packs.js.
-    const plus = doc.createElement("button"), pick = doc.createElement("input"); plus.textContent = "Add mods"; plus.style.cssText = sw.style.cssText.replace(/top: ?10px/, "top:58px").replace(/background: ?[^;]+/, "background:#3a5f8f"); pick.type = "file"; pick.multiple = true; pick.accept = ".jar,.zip"; if (!off) doc.body.appendChild(plus);
+    const plus = doc.createElement("button"), pick = doc.createElement("input"); plus.textContent = "Add mods"; plus.style.cssText = sw.style.cssText.replace(/top: ?10px/, "top:54px"); pick.type = "file"; pick.multiple = true; pick.accept = ".jar,.zip"; if (!off) doc.body.appendChild(plus);
     const again = () => this.away ? setTimeout(() => location.protocol === "about:" ? win.close() : location.reload(), 1500) : location.replace(this.base + location.search);
     plus.onclick = () => pick.click();
     pick.onchange = async () => { if (!pick.files.length) return; plus.disabled = true; plus.textContent = "Adding"; const good = [], bad = [];

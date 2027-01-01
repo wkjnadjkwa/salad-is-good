@@ -1,0 +1,20 @@
+{
+  "id": "wildlife",
+  "name": "Tung Tung Wildlife Sahur",
+  "version": "1.0.0",
+  "description": "Deer, bears, ducks, raccoons, wild boars, capybaras, squirrels and elephants in the wild. Friends without mods see them too.",
+  "authors": [
+    "Tung Tung Wildlife Sahur"
+  ],
+  "icon": "icon.png",
+  "main": "main.lua",
+  "api": 1,
+  "minecraft": [
+    "26.2",
+    "26.3",
+    "26.4"
+  ],
+  "permissions": [
+    "commands"
+  ]
+}
