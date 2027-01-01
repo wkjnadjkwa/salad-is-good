@@ -57,7 +57,7 @@ local function right(ctx, s, x, y, c) ctx:text(s, x - ctx:textWidth(s), y, c, fa
 local DRAW = {}
 function DRAW.toggle(ctx, r, x, y, w, dt) local on = ease(slide, r, r.get() and 1 or 0, dt) local a = x + w - 18
   ctx:fill(a, y + 5, a + 18, y + 13, 0x26FFFFFF) ctx:fill(a, y + 5, a + 18, y + 13, alpha(L.accent, on * .85)) local k = a + 1 + floor(on * 10 + .5) ctx:fill(k, y + 6, k + 6, y + 12, on > .5 and 0xFF17181A or 0xFF9A9CA0) end
-function DRAW.slider(ctx, r, x, y, w, dt) local v = tonumber(r.get()) or r.default local t = ease(slide, r, (v - r.min) / (r.max - r.min), dt) local a, b = x + w - 116, 78
+function DRAW.slider(ctx, r, x, y, w, dt) local v = tonumber(r.get()) or r.default local t = ease(slide, r, (v - r.min) / (r.max - r.min), dt) local b = max(24, min(78, w - 46 - ctx:textWidth(r.label))) local a = x + w - 38 - b -- shorter when the window is narrow, clear of the words
   ctx:fill(a, y + 8, a + b, y + 10, 0x26FFFFFF) ctx:fill(a, y + 8, a + floor(b * t), y + 10, L.accent) local k = a + floor(b * t) ctx:fill(k - 1, y + 5, k + 2, y + 13, L.text) right(ctx, (v % 1 == 0 and floor(v) or ("%.1f"):format(v)) .. r.unit, x + w, y + 5, L.dim)
   return a, b end
 local function nameOf(r) local v = r.get() for i, o in ipairs(r.options) do if o[1] == v then return o[2], i, o[3] end end return "-", 0 end
