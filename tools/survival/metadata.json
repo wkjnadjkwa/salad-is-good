@@ -1,0 +1,20 @@
+{
+  "id": "bettersurvival",
+  "name": "Tung Tung Survival Sahur",
+  "version": "1.0.0",
+  "description": "Whole trees, ore veins, easy harvest, refill, sorting, safe items when you die, a map, waypoints, zoom, double doors and light in your hand. Press M.",
+  "authors": [
+    "Tung Tung Survival Sahur"
+  ],
+  "icon": "icon.png",
+  "main": "main.lua",
+  "api": 1,
+  "minecraft": [
+    "26.2",
+    "26.3",
+    "26.4"
+  ],
+  "permissions": [
+    "commands"
+  ]
+}

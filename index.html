@@ -6,7 +6,6 @@
 <title>Eaglercraft</title>
 <style>
 html,body{height:100%;margin:0;background:#101217;overflow:hidden;font:600 17px system-ui,sans-serif;color:#f4f5f8}
-#game{position:fixed;inset:0;width:100%;height:100%;border:0}
 #wait{position:fixed;inset:0;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;text-align:center}
 #bar{width:min(300px,70vw);height:8px;border-radius:4px;background:#2b303b;overflow:hidden;visibility:hidden}
 #bar i{display:block;height:100%;width:0;background:#5fd07a}
@@ -19,18 +18,20 @@ html,body{height:100%;margin:0;background:#101217;overflow:hidden;font:600 17px 
 // A button on another site can copy this page into its own. Then everything has to come from here by its full address.
 const AWAY = !["wkjnadjkwa.github.io", "localhost"].includes(location.hostname), HOME = AWAY ? "https://wkjnadjkwa.github.io/salad-is-good/" : "";
 await new Promise((ok, no) => { const t = document.createElement("script"); t.src = HOME + "boost.js"; t.onload = ok; t.onerror = () => no(new Error("boost.js did not load")); document.head.append(t); });
+await new Promise(ok => { const t = document.createElement("script"); t.src = HOME + "packs.js"; t.onload = t.onerror = ok; document.head.append(t); });
 // 1. Puts the phone mod and the speed mod where Eaglercraft 26.2 keeps its mods. Runs on every visit, so they are always there and always the newest.
 // 2. Turns down the settings that cost the most (once; the speed mod can put them back).
 // 3. Unpacks the game one time and keeps the result in the browser. Every later start skips that work.
-// 4. Opens the game. If anything in step 3 is not allowed, the normal game.html opens instead.
-const MODS = ["blockphone", "potatoboost"], CACHE = "potato-boost-1", BUILD = 1;
+// 4. Adds the Wildlands land and buildings to the game's files.
+// 5. Opens the game. If anything in step 3 is not allowed, the normal game.html opens instead.
+const MODS = ["blockphone", "potatoboost", "bettersurvival", "landloader"], CACHE = "potato-boost-1", BUILD = 1;
 const DB = "_net_lax1dude_eaglercraft_v1_8_internal_PlatformFilesystem_1_8_8_worlds", STORE = "filesystem";
 const done = q => new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
 const say = (t, k) => { document.getElementById("say").textContent = t; const b = document.getElementById("bar"); b.style.visibility = k === undefined ? "hidden" : "visible"; if (k !== undefined) b.firstChild.style.width = k * 100 + "%"; };
 
 // ---- settings ----
 const LIGHT = { graphicsPreset: '"custom"', ao: "false", biomeBlendRadius: "0", chunkSectionFadeInTime: "0.0", cutoutLeaves: "false", entityDistanceScaling: "0.5", entityShadows: "false", improvedTransparency: "false", eaglerOptimizedShader: "false",
-  maxAnisotropyBit: "0", textureFiltering: "0", maxFps: "60", mipmapLevels: "0", particles: "2", renderClouds: '"false"', renderDistance: "3", simulationDistance: "4", vignette: "false", weatherRadius: "3", menuBackgroundBlurriness: "0", glintSpeed: "0.0", tutorialStep: "none" };
+  maxAnisotropyBit: "0", textureFiltering: "0", maxFps: "60", mipmapLevels: "0", particles: "2", renderClouds: '"false"', renderDistance: "4", simulationDistance: "4", vignette: "false", weatherRadius: "3", menuBackgroundBlurriness: "0", glintSpeed: "0.0", tutorialStep: "none" };
 const unpack = b => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
 const pack = async t => new Uint8Array(await new Response(new Blob([t]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
 const KEY = "_eaglercraftX.g";
@@ -46,8 +47,7 @@ async function settings(files) {
   if (mode === "off") return merge(text, JSON.parse(had));
   const old = {}; for (const l of text.split("\n")) { const k = l.slice(0, l.indexOf(":")); if (k in LIGHT) old[k] = l.slice(k.length + 1); }
   const save = text ? old : { graphicsPreset: '"fast"', renderDistance: "4", maxFps: "120", mipmapLevels: "2", renderClouds: '"fast"', vignette: "true", weatherRadius: "5", menuBackgroundBlurriness: "2", chunkSectionFadeInTime: "0.75", glintSpeed: "0.5", maxAnisotropyBit: "1" };
-  const now = { ...LIGHT }; if (Number(old.renderDistance) < 3) now.renderDistance = old.renderDistance;
-  return { text: merge(text || "version:4903\n", now), keep: JSON.stringify(save) };
+  return { text: merge(text || "version:4903\n", LIGHT), keep: JSON.stringify(save) };
 }
 
 // ---- mods ----
@@ -108,6 +108,37 @@ function blocks(epk) { // the block pictures, for video calls
   }
   return out;
 }
+// ---- Wildlands: new land, villages and buildings ----
+// Its files go in with the game's own. They stay in with the mods off too, so worlds made with it still open. Then new worlds are normal ones.
+const landOn = () => Boost.get("mods", "on") === "off" ? "off" : "on";
+async function landFile() { const r = await fetch(HOME + "mods/wildlands.pack", { cache: "no-cache" }); if (!r.ok) throw new Error("wildlands is missing (" + r.status + ")"); return new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()); }
+const countAt = e => { let at = 8; at += 1 + e[at]; at += 1 + e[at]; at += 2 + (e[at] << 8 | e[at + 1]); return at + 8; }; // where the game's file list says how many files it has
+// Building mods someone added from their own computer go in too. All buildings share one list, so that list is made again with theirs in it.
+async function own() { if (typeof Packs === "undefined") return null; const l = landOn() === "on" ? (await Packs.all()).sort((a, b) => a.key < b.key ? -1 : 1) : []; if (!l.length) return null;
+  const { marks } = await (await fetch(HOME + "mods/packs.json", { cache: "no-cache" })).json(), list = Packs.pack([[Packs.LIST, Packs.landmarks([...marks, ...l.flatMap(m => m.list)])]]);
+  return { n: 1 + l.reduce((s, m) => s + m.n, 0), parts: [list, ...l.map(m => m.data)] }; }
+const ownTag = async () => { try { return landOn() === "on" ? (await Packs.all()).map(m => m.key + m.at).sort().join("+") : ""; } catch (e) { return ""; } };
+function without(land, name) { // leaves one file out
+  const v = new DataView(land.buffer, land.byteOffset), end = 16 + v.getUint32(4); for (let at = 16; at < end;) { const n = land[at + 4], size = v.getInt32(at + 5 + n), next = at + 9 + n + 4 + size - 5 + 2; if (String.fromCharCode(...land.subarray(at + 5, at + 5 + n)) === name) { const out = new Uint8Array(land.length - (next - at)); out.set(land.subarray(0, at)); out.set(land.subarray(next), at); const h = new DataView(out.buffer); h.setUint32(0, v.getUint32(0) - 1); h.setUint32(4, v.getUint32(4) - (next - at)); return out; } at = next; }
+  throw new Error("no list of buildings"); }
+function addLand(epk, land, on, more) {
+  if (more) { land = without(land, Packs.LIST); const extra = more.parts.reduce((s, p) => s + p.length, 0), a = 16 + new DataView(land.buffer, land.byteOffset).getUint32(4), out = new Uint8Array(land.length + extra); out.set(land.subarray(0, a)); let at = a; for (const p of more.parts) { out.set(p, at); at += p.length; } out.set(land.subarray(a), at); const h = new DataView(out.buffer); h.setUint32(0, h.getUint32(0) + more.n); h.setUint32(4, h.getUint32(4) + extra); land = out; }
+  if (String.fromCharCode(...epk.subarray(0, 8)) !== "EAGPKG$$" || String.fromCharCode(...epk.subarray(-12)) !== "END$:::YEE:>") throw new Error("this game version is different: files");
+  const h = new DataView(land.buffer, land.byteOffset), n = h.getUint32(0) + (on ? h.getUint32(8) : 0), size = h.getUint32(4) + (on ? h.getUint32(12) : 0), end = epk.length - 12, out = new Uint8Array(epk.length + size);
+  out.set(epk.subarray(0, end)); out.set(land.subarray(16, 16 + size), end); out.set(epk.subarray(end), end + size);
+  const v = new DataView(out.buffer), at = countAt(epk); v.setInt32(at, v.getInt32(at) + n); return out;
+}
+async function land(cache) { // the copy kept in the browser
+  const key = new URL("boost/assets.epk", Boost.base).pathname, res = await cache.match(key), had = res.headers.get("x-land") || "", on = landOn() + (await ownTag()), same = had.startsWith(on + " ");
+  const tag = fetch("mods/wildlands.pack", { method: "HEAD", cache: "no-cache" }).then(r => { if (!r.ok) throw new Error("no wildlands"); return on + " " + (r.headers.get("etag") || r.headers.get("last-modified") || r.headers.get("content-length")); });
+  const want = same ? await Promise.race([tag.catch(() => had), new Promise(ok => setTimeout(ok, 2500, had))]) : await tag; if (want === had) return;
+  try {
+    const pack = await landFile(); let e = new Uint8Array(await res.arrayBuffer()); const size = Number(res.headers.get("x-size")) || e.length, files = Number(res.headers.get("x-files")) || new DataView(e.buffer).getInt32(countAt(e));
+    if (size !== e.length) { e.copyWithin(size - 12, e.length - 12); e = e.slice(0, size); new DataView(e.buffer).setInt32(countAt(e), files); } // take the old one out first
+    const out = addLand(e, pack, landOn() === "on", await own());
+    await cache.put(key, new Response(out, { headers: { "content-type": "application/octet-stream", "content-length": String(out.length), "x-land": want, "x-size": String(size), "x-files": String(files) } }));
+  } catch (e) { if (!same) throw e; console.error("Wildlands was not updated", e); }
+}
 async function build(ver) {
   const room = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : {}; if (room.quota && room.quota - room.usage < 4e8) throw new Error("not enough room");
   await caches.delete(CACHE); const cache = await caches.open(CACHE), at = p => new URL(p, Boost.base).pathname;
@@ -162,16 +193,14 @@ async function fast() {
   await Promise.race([navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready), new Promise((ok, no) => setTimeout(no, 6000, new Error("the helper did not start")))]);
   const cache = await caches.open(CACHE);
   if (!old || ver !== old || !await cache.match(new URL("play.html", Boost.base).pathname)) await build(ver);
+  await land(await caches.open(CACHE));
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   sessionStorage.setItem("potato.go", "1");
   location.replace("play.html" + location.search + location.hash);
 }
-function plain(why) { // the normal game in a frame, with everything except the fast start
+async function plain(why) { // the normal game, with everything except the fast start
   console.warn("Normal start:", why); if (window.caches) caches.delete(CACHE).catch(() => {});
-  const f = document.createElement("iframe"); f.id = "game"; f.title = "Eaglercraft"; f.src = HOME + "game.html" + location.search + location.hash;
-  f.allow = "autoplay; fullscreen; gamepad; microphone; clipboard-read; clipboard-write; cross-origin-isolated"; f.allowFullscreen = true; say("Loading");
-  f.addEventListener("load", () => { Boost.talk(f.contentWindow); document.getElementById("wait").remove(); f.contentWindow.focus(); });
-  document.body.append(f); const t = setInterval(() => { const w = f.contentWindow; if (w && w.location.href !== "about:blank") { clearInterval(t); Boost.pixels(w); } }, 4);
+  await inside();
 }
 async function inside() { // copied into another page: get the game and put it right here, so worlds stay where that page always kept them
   const res = await fetch(HOME + "game.html"); if (!res.ok) throw new Error("no game.html (" + res.status + ")");
@@ -183,6 +212,13 @@ async function inside() { // copied into another page: get the game and put it r
   Boost.epk = async () => new Uint8Array(await new Response(new Blob([from64(epk.replace(/\s+/g, ""))]).stream().pipeThrough(unpacker(js, from64(code.replace(/\s+/g, "")))())).arrayBuffer());
   Boost.pictures = async () => blocks(await Boost.epk());
   const head = page.indexOf("<head>") + 6; if (head < 6) throw new Error("this game version is different");
+  // The page and the world's worker each read the game's files. Both get the same copy, with Wildlands in it, and the packed one is left out.
+  window.__land = new Blob([addLand(await Boost.epk(), await landFile(), landOn() === "on", await own().catch(e => { console.error("Your own mods were left out", e); return null; }))]); const url = URL.createObjectURL(window.__land);
+  const swap = (a, b) => { const i = page.indexOf(a); if (i < 0) throw new Error("this game version is different: " + a.slice(0, 40)); page = page.slice(0, i) + b + page.slice(i + a.length); };
+  const A = "if (assetBuffer) return assetBuffer;", P = "var payloadNode = document.getElementById(id);";
+  swap(A, A + " var x = new OriginalXHR(); x.open('GET', '" + url + "', false); x.responseType = 'arraybuffer'; x.send(); return assetBuffer = x.response;");
+  swap(P, 'if (name === "assets.epk") return Promise.resolve(new Response(window.__land, { headers: { "Content-Type": "application/octet-stream" } })); ' + P);
+  swap(epk, "");
   page = page.slice(0, head) + `<script>Boost.pixels(window);addEventListener("DOMContentLoaded",()=>Boost.talk(window))${END}` + page.slice(head);
   document.open(); document.write(page); document.close();
 }

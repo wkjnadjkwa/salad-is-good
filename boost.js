@@ -8,9 +8,23 @@ const Boost = {
   get(k, d) { try { const v = localStorage.getItem("potato." + k); return v === null ? d : v; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem("potato." + k, String(v)); } catch (e) {} },
 
+  // ---- who you are ----
+  /** Without a saved profile the game picks another skin and name at every start, and nobody can know which. So pick once and keep it. A saved profile is never touched. */
+  self() {
+    const KEY = "_eaglercraftX.p"; if (this.get("mods", "on") === "off") return;
+    try {
+      if (localStorage.getItem(KEY)) return; let name = ""; try { name = atob(localStorage.getItem("_eaglercraftX.username") || ""); } catch (e) {}
+      if (!/^\w{3,16}$/.test(name)) name = "Guest_" + (1000000 + Math.floor(Math.random() * 9000000));
+      const text = t => String.fromCharCode(t.length >> 8, t.length & 255) + t, int = n => String.fromCharCode(n >> 24 & 255, n >> 16 & 255, n >> 8 & 255, n & 255), none = "\0" + int(0);
+      localStorage.setItem(KEY, btoa("\n\0\0" + "\t" + text("capes") + none + "\x03" + text("presetCape") + int(0) + "\x03" + text("customCape") + int(-1) + "\t" + text("skins") + none
+        + "\b" + text("username") + text(name) + "\x01" + text("hideDefaultUsernameWarning26") + "\0" + "\x03" + text("presetSkin") + int(Math.floor(Math.random() * 18)) + "\x03" + text("customSkin") + int(-1) + "\0"));
+    } catch (e) { console.warn("No profile kept", e); }
+  },
+
   // ---- fewer pixels ----
   scale: 1, least: 0, // least: the phone is open, so its text has to be readable
   pixels(win) {
+    this.self();
     const was = Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), get = was && was.get, first = win.devicePixelRatio || 1;
     this.scale = this.get("mode", "max") === "off" ? 1 : Math.min(1, Math.max(.3, Number(this.get("scale", 1)) || 1));
     Object.defineProperty(win, "devicePixelRatio", { configurable: true, get: () => {
@@ -22,7 +36,7 @@ const Boost = {
     this.sharp = v => { const was = Math.max(this.scale, this.least); this.least = Math.min(1, Math.max(0, v)); if (Math.max(this.scale, this.least) !== was) win.dispatchEvent(new win.Event("resize")); };
   },
 
-  // ---- what the mods can ask for. Nothing here leaves this page except opening Google or a video in the phone. ----
+  // ---- what the mods can ask for. What leaves this page: opening Google or a video in the phone, and calls and pictures, which go straight to that one friend. ----
   talk(win) {
     const doc = win.document, web = doc.createElement("div"); let shown = "", tex;
     web.style.cssText = "position:fixed;display:none;overflow:hidden;background:#fff;z-index:2147483000";
@@ -34,7 +48,15 @@ const Boost = {
       if (this.away) { sw.textContent = "Press Play again"; return setTimeout(() => location.protocol === "about:" ? win.close() : location.reload(), 900); }
       location.replace(this.base + location.search); };
     doc.body.appendChild(sw);
-    const look = setInterval(() => { if (win.__eaglerMenuReady) sw.style.display = "block"; if (doc.pointerLockElement) { sw.remove(); clearInterval(look); } }, 400);
+    // Adds building mods from the player's own computer. See packs.js.
+    const plus = doc.createElement("button"), pick = doc.createElement("input"); plus.textContent = "Add mods"; plus.style.cssText = sw.style.cssText.replace(/top: ?10px/, "top:58px").replace(/background: ?[^;]+/, "background:#3a5f8f"); pick.type = "file"; pick.multiple = true; pick.accept = ".jar,.zip"; if (!off) doc.body.appendChild(plus);
+    const again = () => this.away ? setTimeout(() => location.protocol === "about:" ? win.close() : location.reload(), 1500) : location.replace(this.base + location.search);
+    plus.onclick = () => pick.click();
+    pick.onchange = async () => { if (!pick.files.length) return; plus.disabled = true; plus.textContent = "Adding"; const good = [], bad = [];
+      try { if (!win.Packs) await new Promise((ok, no) => { const t = doc.createElement("script"); t.src = this.base + "packs.js"; t.onload = ok; t.onerror = no; doc.head.append(t); }); const P = win.eval("Packs"), { world } = await (await this.net(this.base + "mods/packs.json")).json();
+        for (const f of pick.files) try { good.push(await P.add(f, world)); } catch (e) { console.warn(f.name, e); bad.push(f.name); } } catch (e) { console.error(e); bad.push("Check your internet"); }
+      plus.textContent = (good.length ? "Added " + good.join(", ") : "None of these work here") + (good.length && bad.length ? ". " + bad.length + " cannot work here" : "") + (good.length && this.away ? ". Press Play again" : ""); pick.value = ""; if (good.length) setTimeout(again, 2500); else setTimeout(() => { plus.disabled = false; plus.textContent = "Add mods"; }, 3000); };
+    const look = setInterval(() => { if (win.__eaglerMenuReady) sw.style.display = plus.style.display = "block"; if (doc.pointerLockElement) { sw.remove(); plus.remove(); clearInterval(look); } }, 400);
     const pageFor = (kind, value) => {
       if (kind === "short" && /^[\w-]{11}$/.test(value)) return "https://www.youtube-nocookie.com/embed/" + value + "?autoplay=1&loop=1&playlist=" + value + "&playsinline=1&rel=0";
       if (kind !== "google") return null;
@@ -97,26 +119,26 @@ const Boost = {
       g.putImageData(d, 0, 0); return (own.model === 1 ? "slim " : "wide ") + await png(c);
     };
     const png = c => new Promise((ok, no) => c.toBlob(async b => b ? ok(hex(new Uint8Array(await b.arrayBuffer()))) : no(new Error("no picture")), "image/png"));
-    // Your own camera, for the window that shows you on a call. Only after you press the button and the browser asks. The picture stays on this computer.
-    let cam, lens;
-    const camOff = () => { if (cam) { if (cam.stream) cam.stream.getTracks().forEach(t => t.stop()); cam = null; } };
-    win.addEventListener("pagehide", camOff);
-    const camOn = () => {
-      if (cam) return; const me = cam = { state: "wait" }, dev = win.navigator.mediaDevices; if (!dev || !dev.getUserMedia) { cam.state = "no"; return; }
-      dev.getUserMedia({ audio: false, video: { width: 320, height: 240, frameRate: 12, facingMode: "user" } }).then(async s => {
-        if (cam !== me) return s.getTracks().forEach(t => t.stop());
-        const v = doc.createElement("video"); v.muted = true; v.playsInline = true; v.srcObject = s; me.stream = s; await v.play(); me.video = v; me.state = "on";
-      }).catch(() => { if (cam === me) me.state = "no"; });
+    /** The colours of both arms from a skin, outer layer included: "slim" or "wide", then 32x16 pixels. */
+    const arms = async body => {
+      const own = body ? "wide " + body : await mySkin(); const [kind, h] = own.split(" "); if (!h) return "no";
+      const img = await win.createImageBitmap(new win.Blob([Uint8Array.from(h.match(/../g), x => parseInt(x, 16))], { type: "image/png" })); if (img.width !== 64 || img.height !== 64) return "no";
+      const c = doc.createElement("canvas"); c.width = 32; c.height = 16; const g = c.getContext("2d", { willReadFrequently: true });
+      [[40, 16, 0], [40, 32, 0], [32, 48, 16], [48, 48, 16]].forEach(([x, y, to]) => g.drawImage(img, x, y, 16, 16, to, 0, 16, 16)); return kind + " " + hex(g.getImageData(0, 0, 32, 16).data);
     };
-    const camFrame = async () => {
-      if (!cam) return "off"; cam.seen = Date.now(); if (cam.state !== "on") return cam.state;
-      const v = cam.video, h = v.videoHeight, w = Math.min(v.videoWidth, h / 2); if (!h) return "wait";
-      if (!lens) { lens = doc.createElement("canvas"); lens.width = 72; lens.height = 144; } const g = lens.getContext("2d");
-      g.setTransform(-1, 0, 0, 1, 72, 0); g.drawImage(v, (v.videoWidth - w) / 2, 0, w, h, 0, 0, 72, 144); return png(lens);
+    /** Just the face, 8x8 in at most 16 colours: 86 letters, short enough to send along when you ring someone. */
+    const mug = async body => {
+      const own = body ? "wide " + body : await mySkin(), h = own.split(" ")[1]; if (!h) return "no";
+      const img = await win.createImageBitmap(new win.Blob([Uint8Array.from(h.match(/../g), x => parseInt(x, 16))], { type: "image/png" })); if (img.width !== 64) return "no";
+      const c = doc.createElement("canvas"); c.width = c.height = 8; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 8, 8, 8, 8, 0, 0, 8, 8); g.drawImage(img, 40, 8, 8, 8, 0, 0, 8, 8);
+      const d = g.getImageData(0, 0, 8, 8).data, px = [], n = new Map(); for (let i = 0; i < 256; i += 4) { const v = (d[i] >> 3) << 11 | (d[i + 1] >> 2) << 5 | d[i + 2] >> 3; px.push(v); n.set(v, (n.get(v) || 0) + 1); }
+      const top = [...n].sort((a, b) => b[1] - a[1]).slice(0, 16).map(x => x[0]), far = (a, b) => Math.abs((a >> 11) - (b >> 11)) * 2 + Math.abs((a >> 5 & 63) - (b >> 5 & 63)) + Math.abs((a & 31) - (b & 31)) * 2;
+      const o = new Uint8Array(64); top.forEach((v, i) => { o[i * 2] = v >> 8; o[i * 2 + 1] = v & 255; }); px.forEach((v, i) => { let k = 0; top.forEach((t, j) => { if (far(t, v) < far(top[k], v)) k = j; }); o[32 + (i >> 1)] |= i & 1 ? k : k << 4; });
+      return btoa(String.fromCharCode(...o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
     };
-    win.setInterval(() => { if (cam && cam.seen && Date.now() - cam.seen > 4000) camOff(); }, 1000); // the call is over or the phone is away
-    const answer = async url => {
-      const u = new URL(url), q = u.searchParams;
+    const friends = this.friends(win, png);
+    const answer = async (url, body) => {
+      const u = new URL(url), q = u.searchParams; if (u.pathname.startsWith("/link/")) return await friends.ask(u.pathname.slice(6), q, body);
       switch (u.pathname) {
         case "/hello": return "phone";
         case "/hide": web.style.display = "none"; web.replaceChildren(); if (shown) win.focus(); shown = ""; return "ok";
@@ -130,8 +152,9 @@ const Boost = {
           return "ok";
         }
         case "/me": return await mySkin();
+        case "/arms": return await arms(body);
+        case "/mug": return await mug(body);
         case "/art": { const a = await art(q.get("n") || ""); return a ? hex(a) : "no"; }
-        case "/cam": if (q.get("on") === "1") { camOn(); if (cam) cam.seen = Date.now(); return cam.state; } if (q.get("on") === "0") { camOff(); return "off"; } return await camFrame();
         case "/tex": {
           if (!tex && this.pictures) tex = await this.pictures();
           if (!tex) { const r = await this.net(this.base + "boost/blocks.json"); if (!r.ok) return "no"; tex = await r.json(); }
@@ -147,7 +170,81 @@ const Boost = {
     const real = win.fetch;
     win.fetch = function (input, init) {
       const url = String(input && input.url || input);
-      return url.startsWith("https://blockphone.invalid/") ? answer(url).then(t => new win.Response(t, { headers: { "content-type": "text/plain" } })) : real.call(win, input, init);
+      return url.startsWith("https://blockphone.invalid/") ? (init && init.body ? new win.Response(init.body).text() : Promise.resolve("")).then(b => answer(url, b)).then(t => new win.Response(t, { headers: { "content-type": "text/plain" } })) : real.call(win, input, init);
+    };
+  },
+
+  // ---- calls and pictures: one browser straight to the other ----
+  // The two sides find each other through private messages in the game, so what has to be sent is kept as short as it can be.
+  friends(win, png) {
+    const all = new Map(), inbox = [], doc = win.document; let mic = null, muted = false, loud = false, seen = Date.now();
+    const b64 = b => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, ""), un = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+    const fromHex = s => Uint8Array.from(s.match(/../g), x => parseInt(x, 16)), toHex = b => [...b].map(x => x.toString(16).padStart(2, "0")).join("");
+    const short = sdp => {
+      const one = r => (sdp.match(r) || [, ""])[1], seenAt = new Set(), at = [];
+      for (const m of sdp.matchAll(/a=candidate:\S+ 1 udp \d+ (\S+) (\d+) typ (\w+)/gi)) {
+        const k = m[1] + m[2]; if (seenAt.has(k)) continue; seenAt.add(k); const id = m[1].match(/^([0-9a-f-]{36})\.local$/i);
+        at.push([m[3] === "host" ? (id ? "m" : "h") : "s", (id ? b64(fromHex(id[1].replace(/-/g, ""))) : m[1]) + "," + m[2]]);
+      }
+      const out = [one(/a=ice-ufrag:(\S+)/), one(/a=ice-pwd:(\S+)/), b64(fromHex(one(/a=fingerprint:sha-256 (\S+)/i).replace(/:/g, ""))), one(/a=rtpmap:(\d+) opus/i) || "111"];
+      at.sort((a, b) => "smh".indexOf(a[0]) - "smh".indexOf(b[0])); let s = out.join("~"); for (const [k, v] of at) if (s.length + v.length < 205) s += "~" + k + v; return s;
+    };
+    const long = (s, offer) => {
+      const [u, p, f, pt, ...at] = s.split("~"); if (!/^[\w+/-]{3,64}$/.test(u) || !/^[\w+/-]{20,80}$/.test(p) || !/^\d{1,3}$/.test(pt)) throw new Error("not a friend's message");
+      const lines = at.map((c, i) => { let [ip, port] = c.slice(1).split(","); if (c[0] === "m") { const h = toHex(un(ip)); ip = h.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5") + ".local"; } if (!/^[\w.:-]+$/.test(ip) || !/^\d+$/.test(port)) throw new Error("not an address");
+        return "a=candidate:" + (i + 1) + " 1 udp " + (c[0] === "s" ? 1677729535 : 2122260223) + " " + ip + " " + port + " typ " + (c[0] === "s" ? "srflx raddr 0.0.0.0 rport 0" : "host"); });
+      const safe = ["a=ice-ufrag:" + u, "a=ice-pwd:" + p, "a=fingerprint:sha-256 " + toHex(un(f)).toUpperCase().match(/../g).join(":"), "a=setup:" + (offer ? "actpass" : "active")];
+      return ["v=0", "o=- 1 1 IN IP4 127.0.0.1", "s=-", "t=0 0", "a=group:BUNDLE 0 1", "m=audio 9 UDP/TLS/RTP/SAVPF " + pt, "c=IN IP4 0.0.0.0", ...lines, ...safe, "a=mid:0", "a=sendrecv", "a=rtcp-mux", "a=rtpmap:" + pt + " opus/48000/2", "a=fmtp:" + pt + " minptime=10;useinbandfec=1",
+        "m=application 9 UDP/DTLS/SCTP webrtc-datachannel", "c=IN IP4 0.0.0.0", ...safe, "a=mid:1", "a=sctp-port:5000", "a=max-message-size:262144", ""].join("\r\n");
+    };
+    const end = id => { const f = all.get(id); if (!f) return; all.delete(id); if (f.sound) { f.sound.pause(); f.sound.srcObject = null; } try { f.pc.close(); } catch (e) {} };
+    const track = () => mic && mic.stream ? mic.stream.getAudioTracks()[0] : null;
+    const give = () => { for (const f of all.values()) { const t = f.pc.getTransceivers()[0]; if (t) t.sender.replaceTrack(track()).catch(() => {}); } };
+    const make = id => {
+      end(id); const pc = new win.RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] }), f = { pc, state: "wait" }; all.set(id, f);
+      const wire = ch => { f.ch = ch; ch.binaryType = "arraybuffer"; ch.onopen = () => { f.state = "on"; }; ch.onclose = () => { f.state = "off"; };
+        ch.onmessage = e => { const d = e.data;
+          if (typeof d !== "string") { if (!(d.byteLength > 1 && d.byteLength < 60000)) return; if (new Uint8Array(d)[0] === 1) { f.place = d.slice(1); f.places = (f.places || 0) + 1; } }
+          else if (/^pose [\w.,-]{1,120}$/.test(d)) f.pose = d.slice(5); // how they stand and what they wear
+          else if (/^look (?:\d{1,2}|(?:slim|wide) [0-9a-f]{100,90000})$/.test(d)) { f.look = d.slice(5); f.looks = (f.looks || 0) + 1; } // their skin
+          else if (d.length < 120000 && inbox.length < 20) inbox.push(id + " " + d); }; };
+      f.wire = wire; pc.ondatachannel = e => wire(e.channel); pc.onconnectionstatechange = () => { if (/failed|closed/.test(pc.connectionState)) f.state = "off"; };
+      pc.ontrack = e => { const a = f.sound = f.sound || doc.createElement("audio"); a.srcObject = e.streams[0] || new win.MediaStream([e.track]); a.volume = loud ? 1 : .75; const go = () => a.play().catch(() => setTimeout(() => { if (all.get(id) === f) go(); }, 1000)); go(); };
+      return f;
+    };
+    const found = pc => new Promise(ok => { const t = setTimeout(ok, 2500); pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); ok(); } }); });
+    const micOff = () => { if (mic) { if (mic.stream) mic.stream.getTracks().forEach(t => t.stop()); mic = null; give(); } };
+    const stop = () => { micOff(); for (const id of [...all.keys()]) end(id); };
+    win.addEventListener("pagehide", stop); win.setInterval(() => { if ((mic || all.size) && Date.now() - seen > 90000) stop(); }, 5000); // the world was left
+    return {
+      async ask(what, q, body) {
+        const id = q.get("id") || "", f = all.get(id); seen = Date.now();
+        switch (what) {
+          case "offer": { const n = make(id), t = n.pc.addTransceiver("audio", { direction: "sendrecv" }); t.sender.replaceTrack(track()); n.wire(n.pc.createDataChannel("phone")); const w = found(n.pc); await n.pc.setLocalDescription(await n.pc.createOffer()); await w; return short(n.pc.localDescription.sdp); }
+          case "answer": { const n = make(id); await n.pc.setRemoteDescription({ type: "offer", sdp: long(q.get("s"), true) }); const t = n.pc.getTransceivers()[0]; t.direction = "sendrecv"; t.sender.replaceTrack(track()); const w = found(n.pc); await n.pc.setLocalDescription(await n.pc.createAnswer()); await w; return short(n.pc.localDescription.sdp); }
+          case "done": if (!f || f.pc.signalingState !== "have-local-offer") return "no"; await f.pc.setRemoteDescription({ type: "answer", sdp: long(q.get("s"), false) }); return "ok";
+          case "end": end(id); return "ok";
+          case "send": if (!f || f.state !== "on") return "no"; f.ch.send(body); return "ok";
+          case "news": { // who is connected and how loud they are, then one thing that came in
+            const l = []; for (const [k, v] of all) { let n = 0; if (v.state === "on") for (const s of (await v.pc.getStats()).values()) if (s.type === "inbound-rtp" && s.kind === "audio") n = s.audioLevel || 0; l.push(k + "=" + v.state + "=" + n.toFixed(3) + "=" + 0 + "=" + (v.places || 0) + "=" + (v.looks || 0) + "=" + (v.pose || "")); }
+            return l.join(";") + "\n" + (mic ? mic.state : "off") + "\n" + (inbox.shift() || ""); }
+          
+          case "look": { if (!f || !f.look) return "no"; const [kind, h] = f.look.split(" "); if (!h) return kind; // drawn again here, so only a real 64x64 picture gets into the game
+            const img = await win.createImageBitmap(new win.Blob([fromHex(h)], { type: "image/png" })); if (img.width !== 64 || img.height !== 64) return "no"; const c = doc.createElement("canvas"); c.width = c.height = 64; c.getContext("2d").drawImage(img, 0, 0); return kind + " " + await png(c); }
+          case "place": { // what is around you, small enough to send while you walk
+            const img = await win.createImageBitmap(new win.Blob([fromHex(body)], { type: "image/png" })), c = doc.createElement("canvas"); c.width = 80; c.height = 160; const g = c.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, 80, 160);
+            const b = new Uint8Array(await (await new Promise(ok => c.toBlob(ok, "image/jpeg", .75))).arrayBuffer()), m = new Uint8Array(b.length + 1); m[0] = 1; m.set(b, 1);
+            for (const n of (q.get("ids") || "").split(",")) { const o = all.get(n); if (o && o.state === "on" && o.ch.bufferedAmount < 60000) o.ch.send(m.buffer); } return "ok"; }
+          case "there": { if (!f || !f.place) return "no"; const img = await win.createImageBitmap(new win.Blob([f.place], { type: "image/jpeg" })), c = doc.createElement("canvas"); c.width = 80; c.height = 160; c.getContext("2d").drawImage(img, 0, 0, 80, 160); return await png(c); }
+          case "mic": if (q.get("on") === "0") { micOff(); return "off"; }
+            if (!mic) { const me = mic = { state: "wait" }, dev = win.navigator.mediaDevices; if (!dev || !dev.getUserMedia) me.state = "no";
+              else dev.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(s => { if (mic !== me) return s.getTracks().forEach(t => t.stop()); me.stream = s; me.state = "on"; track().enabled = !muted; give(); }).catch(() => { if (mic === me) me.state = "no"; }); }
+            return mic.state;
+          case "mute": muted = q.get("v") === "1"; if (track()) track().enabled = !muted; return "ok";
+          case "loud": loud = q.get("v") === "1"; for (const v of all.values()) if (v.sound) v.sound.volume = loud ? 1 : .75; return "ok";
+        }
+        return "no";
+      }
     };
   },
 

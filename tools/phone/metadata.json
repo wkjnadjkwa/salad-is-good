@@ -1,0 +1,22 @@
+{
+  "id": "blockphone",
+  "name": "Tung Tung Ring Ring",
+  "version": "3.0.0",
+  "description": "You spawn with a phone. Real calls with friends anywhere, pictures, apps and games. Press G.",
+  "authors": [
+    "Tung Tung Ring Ring"
+  ],
+  "icon": "icon.png",
+  "main": "main.lua",
+  "api": 1,
+  "minecraft": [
+    "26.2",
+    "26.3",
+    "26.4"
+  ],
+  "permissions": [
+    "gl",
+    "network",
+    "commands"
+  ]
+}
