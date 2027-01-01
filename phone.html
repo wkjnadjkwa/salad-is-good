@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Block Phone</title>
+<style>
+html,body{height:100%;margin:0;background:#101217;color:#f4f5f8;font:600 17px system-ui,sans-serif}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
+.phone{width:54px;height:104px;border-radius:13px;border:4px solid #3a3f4b;background:linear-gradient(#2f76c8,#9cc7ea 60%,#4b9a58 60%);animation:buzz 1.3s infinite}
+@keyframes buzz{0%,55%,100%{transform:none}60%,70%,80%{transform:rotate(-5deg)}65%,75%{transform:rotate(5deg)}}
+@media (prefers-reduced-motion:reduce){.phone{animation:none}}
+a{color:#7fb0ff}
+</style>
+</head>
+<body>
+<div class="phone" aria-hidden="true"></div>
+<div id="text" role="status">Installing the phone</div>
+<script>
+// Puts the Block Phone mod where Eaglercraft 26.2 keeps its mods, then opens the game (index.html).
+(async () => {
+  const DB = "_net_lax1dude_eaglercraft_v1_8_internal_PlatformFilesystem_1_8_8_worlds", STORE = "filesystem";
+  const done = q => new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+  try {
+    const res = await fetch("mods/blockphone.zip", { cache: "no-cache" });
+    if (!res.ok) throw new Error("the mod file is missing (" + res.status + ")");
+    const zip = await res.arrayBuffer();
+    const open = indexedDB.open(DB, 1);
+    open.onupgradeneeded = () => { if (!open.result.objectStoreNames.contains(STORE)) open.result.createObjectStore(STORE, { keyPath: ["path"] }); };
+    const db = await done(open);
+    const tx = db.transaction(STORE, "readwrite"), files = tx.objectStore(STORE);
+    const saved = new Promise((ok, no) => { tx.oncomplete = ok; tx.onerror = tx.onabort = () => no(tx.error); });
+    const old = await done(files.get(["zeus/mods.json"]));
+    let list = { format: 1, mods: [] };
+    if (old) try { const j = JSON.parse(new TextDecoder().decode(old.data)); if (Array.isArray(j.mods)) list = j; } catch (e) {}
+    if (!list.mods.some(m => m.id === "blockphone")) list.mods.push({ enabled: true, id: "blockphone" }); // other mods, and the phone if you turned it off, stay as they are
+    const put = (path, data) => files.put({ path, data });
+    for (const dir of ["zeus", "zeus/mods"]) if (!await done(files.get([dir + "/.eaglerfsdir"]))) put(dir + "/.eaglerfsdir", new ArrayBuffer(0));
+    put("zeus/mods/blockphone.zip", zip);
+    put("zeus/mods.json", new TextEncoder().encode(JSON.stringify(list, null, 2)).buffer);
+    await saved; db.close();
+    location.replace("./");
+  } catch (e) {
+    document.querySelector(".phone").style.animation = "none";
+    document.getElementById("text").innerHTML = 'Could not install the phone. <a href="./">Open the game without it</a>';
+    console.error(e);
+  }
+})();
+</script>
+</body>
+</html>
