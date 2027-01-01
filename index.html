@@ -156,7 +156,7 @@ async function fast() {
   if (!navigator.serviceWorker || !window.caches) throw new Error("not allowed here");
   const old = Boost.get("built", "");
   const ver = await Promise.race([which().catch(() => old), new Promise(ok => setTimeout(ok, old ? 2500 : 20000, old))]);
-  await navigator.serviceWorker.register("sw.js"); await navigator.serviceWorker.ready;
+  await Promise.race([navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready), new Promise((ok, no) => setTimeout(no, 6000, new Error("the helper did not start")))]);
   const cache = await caches.open(CACHE);
   if (!old || ver !== old || !await cache.match(new URL("play.html", Boost.base).pathname)) await build(ver);
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
