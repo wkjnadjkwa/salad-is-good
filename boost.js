@@ -28,7 +28,9 @@ const Boost = {
     // The switch on the title screen. It goes away once you are in a world or on a server.
     const sw = doc.createElement("button"), off = this.get("mods", "on") === "off"; sw.textContent = off ? "Mods: Off" : "Mods: On";
     sw.style.cssText = "position:fixed;display:none;top:10px;right:10px;z-index:2147482000;padding:9px 16px;border:2px solid #000;background:" + (off ? "#6b6b6b" : "#3e8e4f") + ";color:#fff;font:600 15px system-ui,sans-serif;cursor:pointer";
-    sw.onclick = () => { sw.textContent = "Restarting"; this.set("mods", off ? "on" : "off"); location.replace(this.base + location.search); };
+    sw.onclick = () => { sw.textContent = "Restarting"; this.set("mods", off ? "on" : "off");
+      if (this.away) { sw.textContent = "Press Play again"; return setTimeout(() => location.protocol === "about:" ? win.close() : location.reload(), 900); }
+      location.replace(this.base + location.search); };
     doc.body.appendChild(sw);
     const look = setInterval(() => { if (win.__eaglerMenuReady) sw.style.display = "block"; if (doc.pointerLockElement) { sw.remove(); clearInterval(look); } }, 400);
     const pageFor = (kind, value) => {
@@ -74,6 +76,7 @@ const Boost = {
           return "ok";
         }
         case "/tex": {
+          if (!tex && this.pictures) tex = await this.pictures();
           if (!tex) { const r = await this.net(this.base + "boost/blocks.json"); if (!r.ok) return "no"; tex = await r.json(); }
           return (await Promise.all((q.get("ids") || "").split(",").slice(0, 80).map(async id => id + "=" + await faces(id).catch(() => "-")))).join("\n");
         }
